@@ -1,0 +1,11 @@
+# Copia este archivo como .dev.vars (en la raíz del proyecto). Es el "archivo de secretos" de Cloudflare para
+# trabajar en tu computador. NO se sube a git. En producción estos mismos nombres se crean como SECRETOS en
+# Cloudflare (Workers & Pages > tu proyecto > Settings > Variables and Secrets).
+PUBLIC_SUPABASE_URL=https://TU-PROYECTO.supabase.co
+# Clave "service_role" (Supabase > Project Settings > API). Salta toda la seguridad: NUNCA la pongas con prefijo PUBLIC_.
+SUPABASE_SERVICE_ROLE_KEY=
+
+# Asistente de IA (Gemini). Clave desde https://aistudio.google.com/apikey — es un SECRETO del servidor (nunca con prefijo PUBLIC_).
+GEMINI_API_KEY=
+# Opcional: modelo a usar (por defecto gemini-2.5-flash). Cámbialo si Google lo renombra.
+GEMINI_MODEL=

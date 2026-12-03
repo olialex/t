@@ -1,0 +1,81 @@
+---
+import '../styles/global.css';
+import type { Storefront } from '../types.ts';
+import type { PageSeo } from '../lib/seo.ts';
+import { cardStyleOf, googleFontHref, themeStyle } from '../lib/theme.ts';
+import { buildWhatsAppUrl } from '../lib/whatsapp.ts';
+import { makeUrls, storeBase } from '../lib/urls.ts';
+import Seo from '../components/Seo.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import ProductModal from '../components/ProductModal.svelte';
+import CartDrawer from '../components/CartDrawer.svelte';
+import MobileNav from '../components/MobileNav.svelte';
+import Toast from '../components/Toast.svelte';
+import AssistantChat from '../components/AssistantChat.svelte';
+
+interface Props {
+  store: Storefront;
+  /** Título, descripción, Open Graph y datos de Google de la página (ver lib/seo.ts). */
+  seo: PageSeo;
+}
+
+const { store, seo } = Astro.props;
+const { config } = store;
+const fontHref = googleFontHref(config.theme.googleFont);
+const preview = Astro.url.searchParams.get('preview') === '1';
+const urls = makeUrls(storeBase(config.slug));
+// Caché: el HTML de la tienda no tiene datos de la persona, así que un caché compartido (Cloudflare) puede servirlo
+// 60 s y refrescarlo en segundo plano hasta 5 min. El precio en Bs y el stock se retrasan, como máximo, ese minuto.
+Astro.response.headers.set('Cache-Control', preview ? 'no-store' : 'public, max-age=0, s-maxage=60, stale-while-revalidate=300');
+const storageOrigin = (() => {
+  try { return import.meta.env.PUBLIC_SUPABASE_URL ? new URL(import.meta.env.PUBLIC_SUPABASE_URL).origin : ''; } catch { return ''; }
+})();
+const hello = buildWhatsAppUrl(config.checkout.phone, `Hola, ${config.name}. Quisiera hacer una consulta.`);
+---
+
+<!doctype html>
+<html lang={config.lang} style={themeStyle(config.theme)} data-base={urls.base} data-card={cardStyleOf(config.theme)}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <Seo seo={seo} forceNoindex={preview} />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {/* Las fotos de los productos vienen de Supabase Storage: se abre la conexión antes de pedirlas. */}
+    {storageOrigin && <link rel="preconnect" href={storageOrigin} crossorigin />}
+    {
+      fontHref && (
+        <>
+          <link rel="preconnect" href="https://fonts.googleapis.com" />
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+          <link rel="stylesheet" href={fontHref} />
+        </>
+      )
+    }
+  </head>
+  <body>
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <Header config={config} path={Astro.url.pathname} />
+    <main id="contenido">
+      <slot />
+    </main>
+    <Footer config={config} whatsappUrl={hello} />
+
+    <MobileNav client:idle storeName={config.name} nav={config.nav} path={Astro.url.pathname} whatsappUrl={hello} base={urls.base} />
+    <CartDrawer client:idle storeName={config.name} storeSlug={config.slug} money={config.money} checkout={config.checkout} />
+    <ProductModal client:idle money={config.money} base={urls.base} />
+    <Toast client:idle />
+    {
+      config.assistant.enabled && config.assistant.showBubble && (
+        <AssistantChat client:idle store={config.slug} name={config.assistant.name} welcome={config.assistant.welcome} faqs={config.assistant.faqs} whatsappUrl={hello} />
+      )
+    }
+    <script>
+      // Solo en la vista previa del panel (?preview=1): se carga el puente en un archivo aparte.
+      if (new URLSearchParams(location.search).get('preview') === '1') {
+        import('../lib/preview-bridge.ts').then((m) => m.initPreviewBridge(window));
+      }
+    </script>
+  </body>
+</html>

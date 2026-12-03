@@ -1,0 +1,42 @@
+---
+import type { StoreConfig } from '../types.ts';
+import { makeUrls, storeBase } from '../lib/urls.ts';
+
+interface Props {
+  config: StoreConfig;
+  whatsappUrl: string;
+}
+const { config, whatsappUrl } = Astro.props;
+const year = new Date().getFullYear();
+const urls = makeUrls(storeBase(config.slug));
+---
+
+<footer class="site-footer">
+  <div class="container footer-grid">
+    <div>
+      <p class="brand-name">{config.name}</p>
+      {config.tagline && <p class="muted">{config.tagline}</p>}
+      <p class="muted">{config.footer.text}</p>
+    </div>
+    <nav aria-label="Enlaces del pie">
+      <h2 class="footer-title">Tienda</h2>
+      <ul class="footer-list">
+        {config.nav.map((l) => <li><a href={urls.resolve(l.href)}>{l.label}</a></li>)}
+      </ul>
+    </nav>
+    <div>
+      <h2 class="footer-title">Contacto</h2>
+      <ul class="footer-list">
+        <li><a href={whatsappUrl} target="_blank" rel="noopener">WhatsApp</a></li>
+        {
+          config.footer.socials.map((s) => (
+            <li><a href={s.href} target="_blank" rel="noopener noreferrer">{s.label}</a></li>
+          ))
+        }
+      </ul>
+    </div>
+  </div>
+  <div class="container footer-bottom">
+    <span>© {year} {config.name}</span>
+  </div>
+</footer>

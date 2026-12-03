@@ -1,0 +1,74 @@
+---
+import Base from '../../../layouts/Base.astro';
+import { getStorefront } from '../../../lib/data/index.ts';
+import { collectionSections, resolveCollections, seasonLabel } from '../../../lib/collections.ts';
+import { makeUrls, storeBase } from '../../../lib/urls.ts';
+import { notFoundResponse, siteOrigin } from '../../../lib/http.ts';
+import { breadcrumbJsonLd, pageSeo, titleWith } from '../../../lib/seo.ts';
+import { plural } from '../../../lib/format.ts';
+
+const store = await getStorefront(Astro.params.tenant);
+if (!store) return notFoundResponse('Esta tienda no existe.');
+const { config, collections, products } = store;
+const urls = makeUrls(storeBase(config.slug));
+const origin = siteOrigin(Astro.url);
+
+// Solo existen las colecciones activas hoy (no ocultas, no vacías, dentro de sus fechas).
+const all = resolveCollections({ collections, products, config }, new Date());
+const sections = collectionSections(all, config.home);
+
+const own = config.pagesSeo?.collections;
+const seo = pageSeo({
+  config, urls, origin, path: urls.collections(),
+  title: own?.title ?? titleWith('Colecciones', config.name),
+  image: own?.image,
+  description: own?.description ?? (all.length
+    ? `Colecciones de ${config.name}: ${all.map((c) => c.title).slice(0, 4).join(', ')}.`
+    : `Colecciones de ${config.name}.`),
+  jsonLd: [breadcrumbJsonLd([{ name: 'Inicio', path: urls.home() }, { name: 'Colecciones', path: urls.collections() }], origin)],
+});
+---
+
+<Base store={store} seo={seo}>
+  <section class="section page-head">
+    <div class="container container--tight">
+      <nav class="crumbs" aria-label="Ruta"><a href={urls.home()}>Inicio</a> <span aria-hidden="true">/</span> <span aria-current="page">Colecciones</span></nav>
+      <p class="kicker">Selección</p>
+      <h1 class="section-title section-title--xl">Colecciones</h1>
+      <p class="muted lead page-lead">Agrupamos los productos por ocasión para que encuentres más rápido lo que buscas.</p>
+    </div>
+  </section>
+
+  <section class="section section--tight">
+    <div class="container container--tight">
+      {
+        sections.map((section) => (
+          <section class="coll-section" aria-labelledby={`coll-${section.id}`}>
+            <h2 id={`coll-${section.id}`} class="coll-section-title">{section.title}</h2>
+            <p class="muted page-lead">{section.hint}</p>
+            <ul class="coll-grid">
+              {
+                section.collections.map((c) => {
+                  const season = seasonLabel(c, config.lang);
+                  return (
+                    <li>
+                      <a class="coll-tile" href={urls.collection(c.slug)}>
+                        <span class="coll-media">
+                          <img src={c.items[0]!.image.src} alt="" width="640" height="480" loading="lazy" decoding="async" />
+                          {season && <span class="chip">{season}</span>}
+                        </span>
+                        <span class="coll-title">{c.title}</span>
+                        <span class="muted small">{plural(c.items.length, 'producto', 'productos')}</span>
+                      </a>
+                    </li>
+                  );
+                })
+              }
+            </ul>
+          </section>
+        ))
+      }
+      {sections.length === 0 && <p class="muted page-lead">Aún no hay colecciones publicadas.</p>}
+    </div>
+  </section>
+</Base>

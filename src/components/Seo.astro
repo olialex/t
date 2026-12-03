@@ -1,0 +1,46 @@
+---
+import type { PageSeo } from '../lib/seo.ts';
+import { safeJson } from '../lib/seo.ts';
+
+interface Props {
+  seo: PageSeo;
+  /** true en la vista previa del panel: nunca se indexa. */
+  forceNoindex?: boolean;
+}
+const { seo, forceNoindex = false } = Astro.props;
+const noindex = forceNoindex || seo.noindex;
+---
+
+<title>{seo.title}</title>
+<meta name="description" content={seo.description} />
+<link rel="canonical" href={seo.canonical} />
+{noindex && <meta name="robots" content="noindex, follow" />}
+
+<!-- Open Graph: así se ve al compartir en WhatsApp, Facebook, Telegram, LinkedIn… -->
+<meta property="og:site_name" content={seo.siteName} />
+<meta property="og:type" content={seo.type} />
+<meta property="og:title" content={seo.title} />
+<meta property="og:description" content={seo.description} />
+<meta property="og:url" content={seo.canonical} />
+<meta property="og:locale" content={seo.locale} />
+{seo.image && <meta property="og:image" content={seo.image} />}
+{seo.image && seo.imageAlt && <meta property="og:image:alt" content={seo.imageAlt} />}
+
+<!-- X (Twitter) -->
+<meta name="twitter:card" content={seo.image ? 'summary_large_image' : 'summary'} />
+<meta name="twitter:title" content={seo.title} />
+<meta name="twitter:description" content={seo.description} />
+{seo.image && <meta name="twitter:image" content={seo.image} />}
+
+{
+  seo.product && (
+    <>
+      <meta property="product:price:amount" content={seo.product.price.toFixed(2)} />
+      <meta property="product:price:currency" content={seo.product.currency} />
+      <meta property="product:availability" content={seo.product.availability} />
+    </>
+  )
+}
+
+<!-- Datos estructurados para Google (precio, disponibilidad, migas de pan) -->
+{seo.jsonLd.map((data) => <script type="application/ld+json" set:html={safeJson(data)} />)}

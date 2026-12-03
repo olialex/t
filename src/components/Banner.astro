@@ -1,0 +1,24 @@
+---
+import type { BannerConfig } from '../types.ts';
+import { makeUrls } from '../lib/urls.ts';
+
+interface Props {
+  banner: BannerConfig;
+  base: string;
+}
+const { banner, base } = Astro.props;
+const urls = makeUrls(base);
+---
+
+<section class="section section--tight" data-section="banner" hidden={!banner.enabled} aria-label="Promoción">
+  <div class="container">
+    <div class="promo" data-bind-bg="banner.image" style={banner.image?.src ? `background-image:url("${banner.image.src}")` : undefined}>
+      <div class="promo-content">
+        <p class="promo-title" data-bind="banner.text">{banner.text}</p>
+        <p class="promo-sub" data-bind="banner.subtitle" data-hide-empty hidden={!banner.subtitle}>{banner.subtitle}</p>
+        <!-- Siempre se dibuja (oculto si está vacío) para que la vista previa pueda mostrarlo al escribir -->
+        <a class="btn" href={urls.resolve(banner.cta?.href ?? '#catalogo')} data-bind="banner.cta.label" data-bind-href="banner.cta.href" data-hide-empty hidden={!banner.cta?.label}>{banner.cta?.label}</a>
+      </div>
+    </div>
+  </div>
+</section>

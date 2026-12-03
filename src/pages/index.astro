@@ -1,0 +1,10 @@
+---
+import { defaultTenantSlug } from '../lib/data/index.ts';
+import { envUrlMode, storeBase } from '../lib/urls.ts';
+import { notFoundResponse } from '../lib/http.ts';
+
+// La raíz "/" no es una tienda: en modo "path" lleva a la tienda por defecto (útil en desarrollo).
+// En producción puedes poner aquí la página de presentación de tu SaaS.
+if (envUrlMode() !== 'path') return notFoundResponse();
+return Astro.redirect(storeBase(defaultTenantSlug()), 302);
+---

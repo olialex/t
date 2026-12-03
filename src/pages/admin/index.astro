@@ -1,0 +1,20 @@
+---
+import '../../styles/admin.css';
+import AdminApp from '../../admin/components/AdminApp.svelte';
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Panel de gestión</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body class="admin">
+    <!-- client:only: el panel no se dibuja en el servidor (depende de la sesión y del navegador) -->
+    <AdminApp client:only="svelte" />
+  </body>
+</html>

@@ -1,0 +1,103 @@
+---
+import Base from '../../layouts/Base.astro';
+import Hero from '../../components/Hero.astro';
+import Highlights from '../../components/Highlights.astro';
+import Testimonials from '../../components/Testimonials.astro';
+import About from '../../components/About.astro';
+import Banner from '../../components/Banner.astro';
+import CategoryRail from '../../components/CategoryRail.svelte';
+import CollectionShelf from '../../components/CollectionShelf.svelte';
+import Catalog from '../../components/Catalog.svelte';
+import { getStorefront } from '../../lib/data/index.ts';
+import { filtersFromParams } from '../../lib/filters.ts';
+import { buildWhatsAppUrl } from '../../lib/whatsapp.ts';
+import { makeUrls, storeBase } from '../../lib/urls.ts';
+import { notFoundResponse, siteOrigin } from '../../lib/http.ts';
+import { pageSeo, siteJsonLd } from '../../lib/seo.ts';
+import { homeShelves, resolveCollections } from '../../lib/collections.ts';
+
+const store = await getStorefront(Astro.params.tenant);
+if (!store) return notFoundResponse('Esta tienda no existe.');
+const { config, categories, collections, products } = store;
+const urls = makeUrls(storeBase(config.slug));
+const origin = siteOrigin(Astro.url);
+// Los filtros viven en la URL (?categoria=…): esas variantes no se indexan, y apuntan al inicio como canónica.
+const hasFilters = [...Astro.url.searchParams.keys()].some((k) => k !== 'preview');
+const seo = pageSeo({ config, urls, origin, path: urls.home(), noindex: hasFilters, jsonLd: siteJsonLd(config, urls, origin) });
+
+// Los filtros pueden venir en la URL: /?categoria=hogar&orden=price-asc
+const initialFilters = filtersFromParams(Astro.url.searchParams, categories);
+// Colecciones del inicio: Novedades y Ofertas (automáticas) + las que el comercio eligió (premium).
+// En la vista previa del panel se dibujan TODAS y el puente muestra solo las elegidas (así el cambio es instantáneo).
+const preview = Astro.url.searchParams.get('preview') === '1';
+const resolved = resolveCollections(
+  { collections, products, config: { home: preview ? { news: true, offers: true, collectionIds: [] } : config.home } },
+  new Date(),
+);
+const shelves = preview ? resolved : homeShelves(resolved, config.home);
+// En la vista previa del panel se dibujan TODAS las secciones; el puente oculta las desactivadas.
+const ALL = ['hero', 'banner', 'categories', 'collections', 'catalog', 'highlights', 'testimonials', 'about'] as const;
+const sections = preview ? [...ALL] : config.sections;
+const whatsappUrl = buildWhatsAppUrl(config.checkout.phone, `Hola, ${config.name}. Quisiera hacer una consulta.`);
+---
+
+<Base store={store} seo={seo}>
+  {
+    sections.map((section) => {
+      switch (section) {
+        case 'hero':
+          return <Hero hero={config.hero} base={urls.base} />;
+        case 'banner':
+          return <Banner banner={config.banner} base={urls.base} />;
+        case 'categories':
+          return (
+            <section class="section section--tight" aria-label="Categorías destacadas" data-section="categories">
+              <div class="container">
+                <CategoryRail client:idle categories={categories} products={products} initial={initialFilters.category} base={urls.base} visuals={config.categoryVisuals} icons={store.icons} />
+              </div>
+            </section>
+          );
+        case 'collections':
+          return shelves.length > 0 ? (
+            <section id="colecciones" class="section" data-section="collections" aria-label="Colecciones">
+              <div class="container container--tight shelves">
+                {shelves.map((c) => (
+                  <div data-shelf={c.id}>
+                    <CollectionShelf client:visible id={c.id} title={c.title} kicker={c.kicker} subtitle={c.subtitle} slug={c.slug} products={c.items.slice(0, 10)} total={c.items.length} money={config.money} base={urls.base} />
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null;
+        case 'catalog':
+          return (
+            <section id="catalogo" class="section" aria-labelledby="catalog-title" data-section="catalog">
+              <div class="container container--tight">
+                {config.catalog.kicker && <p class="kicker">{config.catalog.kicker}</p>}
+                <h2 id="catalog-title" class="section-title">{config.catalog.title}</h2>
+                <p class="catalog-more-link"><a class="link-arrow" href={urls.catalog()}>Ver el catálogo completo</a></p>
+                <Catalog
+                  client:load
+                  products={products}
+                  categories={categories}
+                  money={config.money}
+                  initial={initialFilters}
+                  title={config.catalog.title}
+                  searchPlaceholder={config.catalog.searchPlaceholder}
+                  base={urls.base}
+                />
+              </div>
+            </section>
+          );
+        case 'highlights':
+          return config.highlights.length > 0 ? <Highlights items={config.highlights} icons={store.icons} /> : null;
+        case 'testimonials':
+          return config.testimonials.length > 0 ? <Testimonials items={config.testimonials} /> : null;
+        case 'about':
+          return <About about={config.about} whatsappUrl={whatsappUrl} base={urls.base} icons={store.icons} />;
+        default:
+          return null;
+      }
+    })
+  }
+</Base>

@@ -1,0 +1,287 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { demoStorefront } from '../src/lib/data/demo.ts';
+import { resolveTenantSlug } from '../src/lib/data/index.ts';
+import {
+  buildCategoryTree,
+  countActiveFilters,
+  DEFAULT_FILTERS,
+  descendantIds,
+  filterProducts,
+  filtersFromParams,
+  filtersToParams,
+  normalizeText,
+  priceBounds,
+} from '../src/lib/filters.ts';
+import { addItem, cartKey, cartMetrics, changeQuantity, sanitizeCart } from '../src/lib/cart.ts';
+import { formatPrice, formatSecondary, splitHighlight } from '../src/lib/format.ts';
+import {
+  buildOrderMessage,
+  buildWhatsAppUrl,
+  makeOrderCode,
+  normalizePhone,
+  validateCheckout,
+} from '../src/lib/whatsapp.ts';
+import { accessibleAccent, buildThemeVars, contrastRatio, ensureContrast, googleFontHref, readableOn } from '../src/lib/theme.ts';
+
+const store = demoStorefront();
+const { products, categories, config } = store;
+const byId = (id: string) => products.find((p) => p.id === id)!;
+
+// ---------- Filtros ----------
+
+test('normalizeText quita tildes y mayúsculas', () => {
+  assert.equal(normalizeText('  CAMISETA Ñandú Áé '), 'camiseta nandu ae');
+});
+
+test('una categoría padre incluye los productos de sus hijas', () => {
+  const ids = descendantIds(categories, 'ropa');
+  assert.ok(ids.has('ropa-camisetas') && ids.has('ropa-abrigo'));
+  const result = filterProducts(products, categories, { ...DEFAULT_FILTERS, category: 'ropa' });
+  assert.deepEqual(
+    result.map((p) => p.id).sort(),
+    ['bolso-tela', 'camiseta-basica', 'gorra-lisa', 'sudadera-capucha'],
+  );
+});
+
+test('descendantIds no se cuelga con ciclos', () => {
+  const cyc = [
+    { id: 'a', name: 'A', parentId: 'b' },
+    { id: 'b', name: 'B', parentId: 'a' },
+  ];
+  assert.deepEqual([...descendantIds(cyc, 'a')].sort(), ['a', 'b']);
+});
+
+test('el árbol oculta categorías sin productos', () => {
+  const tree = buildCategoryTree(categories, products);
+  assert.ok(!tree.some((n) => n.id === 'proximamente'));
+  const ropa = tree.find((n) => n.id === 'ropa')!;
+  assert.equal(ropa.count, 4);
+  assert.equal(ropa.children.length, 3);
+});
+
+test('categoría "offers" y filtro solo ofertas muestran lo mismo', () => {
+  const a = filterProducts(products, categories, { ...DEFAULT_FILTERS, category: 'offers' });
+  const b = filterProducts(products, categories, { ...DEFAULT_FILTERS, onlyOffers: true });
+  assert.deepEqual(a.map((p) => p.id), b.map((p) => p.id));
+  assert.equal(a.length, 3);
+});
+
+test('la búsqueda ignora tildes y exige todas las palabras', () => {
+  const r1 = filterProducts(products, categories, { ...DEFAULT_FILTERS, query: 'CERAMICA' });
+  assert.deepEqual(r1.map((p) => p.id), ['taza-ceramica']);
+  const r2 = filterProducts(products, categories, { ...DEFAULT_FILTERS, query: 'taza zzz' });
+  assert.equal(r2.length, 0);
+  // busca también dentro de las opciones (aroma)
+  const r3 = filterProducts(products, categories, { ...DEFAULT_FILTERS, query: 'lavanda' });
+  assert.deepEqual(r3.map((p) => p.id), ['vela-soja']);
+});
+
+test('rango de precio y orden', () => {
+  const r = filterProducts(products, categories, { ...DEFAULT_FILTERS, minPrice: 10, maxPrice: 18, sort: 'price-desc' });
+  assert.deepEqual(r.map((p) => p.price), [18, 16, 15, 14, 12, 10]);
+});
+
+test('solo disponibles saca los agotados', () => {
+  const r = filterProducts(products, categories, { ...DEFAULT_FILTERS, onlyInStock: true });
+  assert.ok(!r.some((p) => p.id === 'funda-telefono'));
+});
+
+test('countActiveFilters cuenta solo lo que no es por defecto', () => {
+  assert.equal(countActiveFilters(DEFAULT_FILTERS), 0);
+  assert.equal(countActiveFilters({ ...DEFAULT_FILTERS, category: 'ropa', onlyOffers: true, minPrice: 5 }), 3);
+});
+
+test('URL <-> filtros es reversible y descarta basura', () => {
+  const f = { ...DEFAULT_FILTERS, category: 'hogar', query: 'vela', minPrice: 5, maxPrice: 20, onlyOffers: true, sort: 'price-asc' as const };
+  const back = filtersFromParams(filtersToParams(f), categories);
+  assert.deepEqual(back, f);
+
+  const junk = filtersFromParams(new URLSearchParams('categoria=nope&min=abc&max=-4&orden=hack'), categories);
+  assert.deepEqual(junk, DEFAULT_FILTERS);
+});
+
+test('priceBounds redondea hacia afuera', () => {
+  const b = priceBounds(products);
+  assert.equal(b.min, 5);
+  assert.equal(b.max, 42);
+  assert.deepEqual(priceBounds([]), { min: 0, max: 0 });
+});
+
+// ---------- Carrito ----------
+
+test('el mismo producto con distintas opciones son renglones distintos', () => {
+  const p = byId('camiseta-basica');
+  let items = addItem([], p, { Talla: 'M' });
+  items = addItem(items, p, { Talla: 'M' });
+  items = addItem(items, p, { Talla: 'L' });
+  assert.equal(items.length, 2);
+  assert.equal(items[0]!.quantity, 2);
+  assert.equal(cartKey(p.id, { b: '2', a: '1' }), cartKey(p.id, { a: '1', b: '2' }));
+});
+
+test('no se pueden añadir productos agotados', () => {
+  assert.deepEqual(addItem([], byId('funda-telefono')), []);
+});
+
+test('cambiar cantidad a 0 elimina el renglón y el tope es 99', () => {
+  let items = addItem([], byId('taza-ceramica'));
+  items = changeQuantity(items, 'taza-ceramica', 500);
+  assert.equal(items[0]!.quantity, 99);
+  items = changeQuantity(items, 'taza-ceramica', -500);
+  assert.equal(items.length, 0);
+});
+
+test('totales sin errores de decimales y envío gratis', () => {
+  let items = addItem([], byId('jabon-artesanal'), {}, 3); // 3 x 5
+  items = addItem(items, byId('crema-manos'), {}, 1); // 7
+  const m = cartMetrics(items, 60);
+  assert.equal(m.subtotal, 22);
+  assert.equal(m.itemCount, 4);
+  assert.deepEqual(m.freeShipping, { reached: false, remaining: 38, percent: 37 });
+  assert.equal(cartMetrics(items).freeShipping, null);
+  assert.equal(cartMetrics(addItem([], byId('manta-tejida'), {}, 2), 60).freeShipping!.reached, true);
+});
+
+test('sanitizeCart descarta datos manipulados', () => {
+  const raw = [
+    { key: 'a', productId: 'a', name: 'A', price: 5, quantity: 2, image: { src: '/x', alt: 'x' }, selections: { Talla: 'M', Mal: 3 } },
+    { key: 'b', productId: 'b', name: 'B', price: -1, quantity: 1 },
+    { key: 'c', productId: 'c', name: 'C', price: 1, quantity: 1.5 },
+    'basura',
+    null,
+  ];
+  const clean = sanitizeCart(raw);
+  assert.equal(clean.length, 1);
+  assert.deepEqual(clean[0]!.selections, { Talla: 'M' });
+  assert.deepEqual(sanitizeCart('no soy un arreglo'), []);
+});
+
+// ---------- Formato ----------
+
+test('formato de precios con tasa en bolívares', () => {
+  assert.equal(formatPrice(12, config.money), '$12');
+  assert.equal(formatPrice(12.5, config.money), '$12,50');
+  assert.equal(formatSecondary(10, config.money), 'Bs 365,00');
+  assert.equal(formatSecondary(10, { ...config.money, secondary: undefined }), null);
+  assert.equal(formatSecondary(10, { ...config.money, secondary: { symbol: 'Bs', rate: 0 } }), null);
+});
+
+test('splitHighlight resalta entre asteriscos y tolera errores', () => {
+  assert.deepEqual(splitHighlight('Hola *mundo* feliz'), [
+    { text: 'Hola ', highlight: false },
+    { text: 'mundo', highlight: true },
+    { text: ' feliz', highlight: false },
+  ]);
+  assert.deepEqual(splitHighlight('Sin cerrar *esto'), [{ text: 'Sin cerrar esto', highlight: false }]);
+  assert.deepEqual(splitHighlight('Normal'), [{ text: 'Normal', highlight: false }]);
+});
+
+// ---------- WhatsApp ----------
+
+test('normalizePhone entiende formatos venezolanos e internacionales', () => {
+  assert.equal(normalizePhone('0414-123.4567'), '584141234567');
+  assert.equal(normalizePhone('+58 414 123 4567'), '584141234567');
+  assert.equal(normalizePhone('00584141234567'), '584141234567');
+  assert.equal(normalizePhone('4141234567'), '584141234567');
+  assert.equal(normalizePhone('573001234567'), '573001234567');
+});
+
+test('el código de pedido tiene 6 caracteres legibles', () => {
+  for (let i = 0; i < 50; i += 1) assert.match(makeOrderCode(), /^[A-HJ-NP-Z2-9]{6}$/);
+});
+
+test('el mensaje del pedido incluye todo y el enlace está codificado', () => {
+  let items = addItem([], byId('camiseta-basica'), { Talla: 'M', Color: 'Arena' }, 2);
+  items = addItem(items, byId('taza-ceramica'));
+  const subtotal = cartMetrics(items).subtotal;
+  const msg = buildOrderMessage({
+    storeName: 'Tienda Demo', code: 'ABC234', customerName: ' Ana ', fulfillment: 'Delivery',
+    note: 'Calle 5 & más', items, subtotal, money: config.money,
+  });
+  assert.match(msg, /#ABC234/);
+  assert.match(msg, /2 × Camiseta básica de algodón \(Talla: M · Color: Arena\) — \$36/);
+  assert.match(msg, /Total: \$45 \(Bs 1\.642,50\)/);
+  assert.match(msg, /Nombre: Ana/);
+  const url = buildWhatsAppUrl('0414-1234567', msg);
+  assert.ok(url.startsWith('https://wa.me/584141234567?text='));
+  assert.ok(!url.includes(' ') && !url.includes('\n'));
+  assert.equal(decodeURIComponent(url.split('text=')[1]!), msg);
+});
+
+test('un pedido enorme se recorta para no romper el enlace', () => {
+  const items = Array.from({ length: 200 }, (_, i) => ({
+    key: `k${i}`, productId: `p${i}`, name: `Producto largo número ${i}`, price: 1,
+    image: { src: '', alt: '' }, selections: {}, quantity: 1,
+  }));
+  const msg = buildOrderMessage({ storeName: 'T', code: 'AAAAAA', customerName: 'Ana', items, subtotal: 200, money: config.money });
+  assert.ok(msg.length <= 1700);
+  assert.match(msg, /producto\(s\) más/);
+  assert.match(msg, /Nombre: Ana/); // el pie no se pierde
+});
+
+test('validación del checkout', () => {
+  assert.deepEqual(validateCheckout({ name: 'A', fulfillment: '', note: '' }, ['Retiro']).errors, {
+    name: 'Escribe tu nombre para que sepamos quién eres.',
+    fulfillment: 'Elige cómo quieres recibir tu pedido.',
+  });
+  assert.equal(validateCheckout({ name: 'Ana', fulfillment: '', note: '' }, []).valid, true);
+  assert.equal(validateCheckout({ name: 'Ana', fulfillment: 'Retiro', note: '' }, ['Retiro']).valid, true);
+});
+
+// ---------- Tema ----------
+
+test('texto legible sobre cualquier acento', () => {
+  for (const requested of ['#2F6F5E', '#FFD400', '#FFFFFF', '#000000', '#E91E63', '#7C4DFF', '#FF7A00']) {
+    const accent = accessibleAccent(requested);
+    const on = readableOn(accent);
+    assert.ok(contrastRatio(accent, on) >= 4.5, `${requested} -> ${accent} sobre ${on}`);
+  }
+});
+
+test('el acento usado como texto cumple contraste AA en los tres presets', () => {
+  for (const preset of ['minimal', 'warm', 'night'] as const) {
+    for (const accent of ['#FFD400', '#2F6F5E', '#E91E63', '#3A8ED6', '#111111']) {
+      const vars = buildThemeVars({ ...config.theme, preset, accent });
+      assert.ok(contrastRatio(vars['--accent-ink']!, vars['--bg']!) >= 4.5, `${preset} ${accent}`);
+      assert.ok(contrastRatio(vars['--accent']!, vars['--on-accent']!) >= 4.5, `botón ${preset} ${accent}`);
+      for (const bg of ['--surface', '--accent-soft']) {
+        assert.ok(contrastRatio(vars['--accent-ink']!, vars[bg]!) >= 4.5, `ink sobre ${bg} ${preset} ${accent}`);
+      }
+      assert.ok(contrastRatio(vars['--danger']!, vars['--surface']!) >= 4.5, `danger ${preset}`);
+      assert.ok(contrastRatio(vars['--muted']!, vars['--bg']!) >= 4.5, `muted ${preset}`);
+      assert.ok(contrastRatio(vars['--text']!, vars['--bg']!) >= 7, `text ${preset}`);
+    }
+  }
+  assert.ok(contrastRatio(ensureContrast('#FFFF00', '#FFFFFF'), '#FFFFFF') >= 4.5);
+});
+
+test('el tema se protege de valores inválidos', () => {
+  const vars = buildThemeVars({ ...config.theme, accent: 'rojo', radius: 999 });
+  assert.equal(vars['--accent'], '#2F6F5E');
+  assert.equal(vars['--radius'], '28px');
+  assert.equal(googleFontHref('Plus Jakarta Sans'), 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+  assert.equal(googleFontHref('x";}</style><script>'), null);
+});
+
+// ---------- Tenant ----------
+
+test('resolveTenantSlug lee el subdominio', () => {
+  assert.equal(resolveTenantSlug('tienda-uno.midominio.com'), 'tienda-uno');
+  assert.equal(resolveTenantSlug('localhost:4321', 'demo'), 'demo');
+  assert.equal(resolveTenantSlug('www.midominio.com', 'demo'), 'demo');
+  assert.equal(resolveTenantSlug('abc.pages.dev', 'demo'), 'demo');
+  assert.equal(resolveTenantSlug('127.0.0.1', 'demo'), 'demo');
+});
+
+// ---------- Datos demo coherentes ----------
+
+test('los datos demo son consistentes', () => {
+  const ids = new Set(products.map((p) => p.id));
+  const cats = new Set(categories.map((c) => c.id));
+  for (const c of store.collections) for (const id of c.productIds) assert.ok(ids.has(id), `${c.id} -> ${id}`);
+  for (const p of products) assert.ok(cats.has(p.categoryId), p.id);
+  for (const c of categories) assert.ok(c.parentId === null || cats.has(c.parentId), c.id);
+  assert.equal(ids.size, products.length);
+});

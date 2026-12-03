@@ -1,0 +1,42 @@
+---
+import type { HeroConfig } from '../types.ts';
+import { splitHighlight } from '../lib/format.ts';
+import { makeUrls } from '../lib/urls.ts';
+
+interface Props {
+  hero: HeroConfig;
+  base: string;
+}
+const { hero, base } = Astro.props;
+const urls = makeUrls(base);
+const segments = splitHighlight(hero.title);
+---
+
+<section class={`hero hero--${hero.layout}`} aria-labelledby="hero-title" data-section="hero">
+  <div class="container">
+    <div class="hero-card">
+      <div class="hero-media">
+        <!-- fetchpriority alto: es la imagen más grande de la página (LCP) -->
+        <img src={hero.image.src} alt={hero.layout === 'split' ? hero.image.alt : ''} data-bind-src="hero.image" data-decorative={hero.layout === 'image' ? '' : undefined} width="1200" height="800" fetchpriority="high" decoding="async" />
+      </div>
+      <div class="hero-content">
+        <span class="badge" data-bind="hero.badge" data-hide-empty hidden={!hero.badge}>{hero.badge}</span>
+        <h1 id="hero-title" class="hero-title" data-bind="hero.title" data-rich>
+          {segments.map((s) => (s.highlight ? <span class="accent-text">{s.text}</span> : s.text))}
+        </h1>
+        <p class="hero-sub" data-bind="hero.subtitle" data-hide-empty hidden={!hero.subtitle}>{hero.subtitle}</p>
+        <div class="hero-actions">
+          <a class="btn" href={urls.resolve(hero.primaryCta.href)} data-bind="hero.primaryCta.label" data-bind-href="hero.primaryCta.href">{hero.primaryCta.label}</a>
+          {
+            hero.secondaryCta && (
+              <a class="link-arrow" href={urls.resolve(hero.secondaryCta.href)}>
+                {hero.secondaryCta.label}
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
+              </a>
+            )
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

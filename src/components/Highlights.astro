@@ -1,0 +1,29 @@
+---
+import type { Highlight } from '../types.ts';
+import Icon from './Icon.svelte';
+import { libSvg } from '../lib/svg.ts';
+
+interface Props {
+  items: Highlight[];
+  icons?: Record<string, string>;
+}
+const { items, icons } = Astro.props;
+---
+
+<section class="section section--tight" aria-label="Por qué elegirnos" data-section="highlights">
+  <div class="container">
+    <ul class="highlights">
+      {
+        items.map((item) => (
+          <li class="highlight">
+            <span class="highlight-icon"><Icon name={item.icon.startsWith('lib:') ? 'grid' : item.icon} svg={libSvg(item.icon, icons)} size={22} /></span>
+            <div>
+              <h3 class="highlight-title">{item.title}</h3>
+              <p class="muted">{item.text}</p>
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</section>

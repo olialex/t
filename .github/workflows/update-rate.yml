@@ -1,0 +1,31 @@
+# Actualiza la tasa oficial (Bs/USD) en Supabase. Es seguro repetirlo: si ya hay una tasa de ese día, la reemplaza.
+# Secretos necesarios (GitHub > Settings > Secrets and variables > Actions):
+#   SUPABASE_URL                 https://TU-PROYECTO.supabase.co
+#   SUPABASE_SERVICE_ROLE_KEY    clave service_role
+# Opcional (Variables): RATE_SOURCE_URL, RATE_SOURCE_NAME
+name: Actualizar tasa oficial
+
+on:
+  schedule:
+    # Lunes a viernes, cada 2 horas de 8:00 a 18:00 hora de Caracas (UTC-4 => 12:00 a 22:00 UTC).
+    - cron: '0 12-22/2 * * 1-5'
+    # Sábado: una vez al mediodía, por si el BCV publicó tarde.
+    - cron: '0 16 * * 6'
+  workflow_dispatch: {}
+
+jobs:
+  rate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Consultar y guardar la tasa
+        run: node scripts/update-rate.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RATE_SOURCE_URL: ${{ vars.RATE_SOURCE_URL }}
+          RATE_SOURCE_NAME: ${{ vars.RATE_SOURCE_NAME }}

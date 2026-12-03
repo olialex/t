@@ -1,0 +1,43 @@
+---
+import type { StoreConfig } from '../types.ts';
+import CartButton from './CartButton.svelte';
+import RateBadge from './RateBadge.svelte';
+import { makeUrls, storeBase } from '../lib/urls.ts';
+
+interface Props {
+  config: StoreConfig;
+  path: string;
+}
+const { config, path } = Astro.props;
+const urls = makeUrls(storeBase(config.slug));
+const rel = urls.strip(path);
+
+// "/" y "/colecciones" se marcan como página actual; los enlaces con # no.
+const isCurrent = (href: string) => !href.includes('#') && !href.includes('?') && (href === '/' ? rel === '/' : rel.startsWith(href));
+---
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a href={urls.home()} class="brand" aria-label={`${config.name} — inicio`}>
+      {
+        config.logo ? (
+          <img src={config.logo.src} alt="" width="36" height="36" />
+        ) : null
+      }
+      <span class="brand-name" data-bind="name">{config.name}</span>
+    </a>
+
+    <nav class="main-nav" aria-label="Principal">
+      {
+        config.nav.map((link) => (
+          <a href={urls.resolve(link.href)} aria-current={isCurrent(link.href) ? 'page' : undefined}>
+            {link.label}
+          </a>
+        ))
+      }
+    </nav>
+
+    <RateBadge money={config.money} />
+    <CartButton client:load storeSlug={config.slug} />
+  </div>
+</header>

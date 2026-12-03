@@ -1,0 +1,28 @@
+---
+import type { Testimonial } from '../types.ts';
+
+interface Props {
+  items: Testimonial[];
+}
+const { items } = Astro.props;
+---
+
+<section class="section" aria-labelledby="testi-title" data-section="testimonials">
+  <div class="container">
+    <p class="kicker">Opiniones</p>
+    <h2 id="testi-title" class="section-title">Lo que dicen nuestros clientes</h2>
+    <div class="testimonials">
+      {
+        items.map((t) => (
+          <figure class="testimonial">
+            <blockquote>«{t.quote}»</blockquote>
+            <figcaption>
+              <strong>{t.author}</strong>
+              {t.role && <span class="muted"> · {t.role}</span>}
+            </figcaption>
+          </figure>
+        ))
+      }
+    </div>
+  </div>
+</section>

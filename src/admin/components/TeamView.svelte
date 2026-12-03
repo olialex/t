@@ -1,0 +1,85 @@
+<script lang="ts">
+  /** Equipo: el dueño añade empleados (correo → contraseña temporal), restablece su contraseña o los quita. */
+  import { onMount } from 'svelte';
+  import { notify, repo } from '../state.ts';
+  import Icon from '../../components/Icon.svelte';
+  import type { TeamMember } from '../../lib/server/team-api.ts';
+  import type { TeamCredentials } from '../repo.ts';
+
+  let members = $state<TeamMember[]>([]);
+  let loaded = $state(false);
+  let email = $state('');
+  let busy = $state(false);
+  let creds = $state<TeamCredentials | null>(null);
+
+  const msg = (e: unknown) => (e instanceof Error ? e.message : 'Algo salió mal.');
+
+  onMount(async () => {
+    try { members = await $repo!.teamList(); } catch (e) { notify(msg(e), 'error'); }
+    loaded = true;
+  });
+
+  async function add(ev: Event) {
+    ev.preventDefault();
+    if (busy || !email.trim()) return;
+    busy = true;
+    try {
+      const r = await $repo!.teamAdd(email);
+      members = r.members; creds = r.credentials; email = '';
+    } catch (e) { notify(msg(e), 'error'); } finally { busy = false; }
+  }
+  async function reset(m: TeamMember) {
+    if (!confirm(`¿Restablecer la contraseña de ${m.email}? La anterior dejará de servir.`)) return;
+    try { creds = await $repo!.teamResetPassword(m.userId); } catch (e) { notify(msg(e), 'error'); }
+  }
+  async function remove(m: TeamMember) {
+    if (!confirm(`¿Quitar a ${m.email} del equipo? Ya no podrá entrar al panel.`)) return;
+    try { members = await $repo!.teamRemove(m.userId); notify('Empleado quitado.'); } catch (e) { notify(msg(e), 'error'); }
+  }
+  async function copy() {
+    if (!creds) return;
+    try { await navigator.clipboard.writeText(`Correo: ${creds.email}\nContraseña temporal: ${creds.password}`); notify('Copiado.'); } catch { notify('No se pudo copiar; selecciónalo a mano.', 'error'); }
+  }
+</script>
+
+<section aria-labelledby="team-h">
+  <div class="topbar"><h1 id="team-h">Equipo</h1></div>
+  <p class="small muted" style="margin:0 0 10px">Los empleados pueden ver pedidos, productos e inventario y cambiar el stock, pero no editar productos, apariencia ni ajustes.</p>
+
+  {#if creds}
+    <div class="card" role="status" style="margin-bottom:12px">
+      <p style="margin:0 0 6px"><b>Entrégale estos datos al empleado.</b> La contraseña solo se muestra ahora.</p>
+      <p style="margin:0">Correo: <b>{creds.email}</b><br />Contraseña temporal: <b style="font-family:monospace;user-select:all">{creds.password}</b></p>
+      <div class="row" style="gap:8px;margin-top:8px">
+        <button class="btn sm" onclick={copy}>Copiar</button>
+        <button class="btn ghost sm" onclick={() => (creds = null)}>Listo</button>
+      </div>
+    </div>
+  {/if}
+
+  <form class="card" onsubmit={add} style="margin-bottom:12px">
+    <div class="field"><label for="tm-e">Añadir empleado</label>
+      <input id="tm-e" type="email" autocomplete="off" placeholder="correo@ejemplo.com" bind:value={email} /></div>
+    <button class="btn" disabled={busy || !email.trim()}>{busy ? 'Añadiendo…' : 'Añadir'}</button>
+  </form>
+
+  {#if !loaded}
+    <div class="skeleton" style="height:48px" role="status" aria-label="Cargando"></div>
+  {:else}
+    <ul class="list">
+      {#each members as m (m.userId)}
+        <li>
+          <span>{m.email} <span class="chip {m.role === 'admin' ? 'accent' : ''}">{m.role === 'admin' ? 'Dueño' : 'Empleado'}</span></span>
+          {#if m.role === 'staff'}
+            <span class="row" style="gap:4px">
+              <button class="btn ghost sm" onclick={() => reset(m)}>Nueva contraseña</button>
+              <button class="btn ghost sm" aria-label={`Quitar a ${m.email}`} onclick={() => remove(m)}><Icon name="trash" size={16} />Quitar</button>
+            </span>
+          {/if}
+        </li>
+      {:else}
+        <li class="muted">Todavía no hay nadie.</li>
+      {/each}
+    </ul>
+  {/if}
+</section>

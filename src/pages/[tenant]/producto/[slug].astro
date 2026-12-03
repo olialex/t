@@ -1,0 +1,115 @@
+---
+import Base from '../../../layouts/Base.astro';
+import ProductGallery from '../../../components/ProductGallery.svelte';
+import ProductBuy from '../../../components/ProductBuy.svelte';
+import ProductGrid from '../../../components/ProductGrid.svelte';
+import { getStorefront } from '../../../lib/data/index.ts';
+import { makeUrls, storeBase } from '../../../lib/urls.ts';
+import { notFoundResponse, siteOrigin } from '../../../lib/http.ts';
+import { categoryTrail, findProductBySlug, productSeo, relatedProducts } from '../../../lib/seo.ts';
+import { formatPrice, formatSecondary } from '../../../lib/format.ts';
+import { categorySlug, isOnSale } from '../../../lib/filters.ts';
+import { buildWhatsAppUrl } from '../../../lib/whatsapp.ts';
+
+const store = await getStorefront(Astro.params.tenant);
+if (!store) return notFoundResponse('Esta tienda no existe.');
+const { config, products, categories } = store;
+const urls = makeUrls(storeBase(config.slug));
+const origin = siteOrigin(Astro.url);
+
+const found = findProductBySlug(products, Astro.params.slug ?? '');
+if (!found) return notFoundResponse('Ese producto no existe o ya no está disponible.');
+// Si el comerciante cambió el enlace del producto, quien entre por el viejo llega al nuevo (301 = permanente).
+if (found.redirect) return Astro.redirect(urls.product(found.product.slug), 301);
+const { product } = found;
+
+const trail = categoryTrail(categories, product.categoryId);
+const crumbs = [
+  { name: 'Inicio', path: urls.home() },
+  ...trail.map((c) => ({ name: c.name, path: urls.category(categorySlug(c)) })),
+  { name: product.name, path: urls.product(product.slug) },
+];
+const seo = productSeo({ config, urls, origin, product, crumbs, categoryName: trail[trail.length - 1]?.name });
+const related = relatedProducts(products, product, categories, 4);
+const gallery = product.gallery.length ? product.gallery : [product.image];
+const onSale = isOnSale(product);
+const secondary = formatSecondary(product.price, config.money);
+const paragraphs = (product.description ?? '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+const consultUrl = buildWhatsAppUrl(
+  config.checkout.phone,
+  `Hola, ${config.name}. Quisiera consultar por «${product.name}»: ${urls.absolute(urls.product(product.slug), origin)}`,
+);
+---
+
+<Base store={store} seo={seo}>
+  <section class="section section--tight">
+    <div class="container">
+      <nav class="crumbs" aria-label="Ruta">
+        {
+          crumbs.map((c, i) =>
+            i < crumbs.length - 1 ? (
+              <>
+                <a href={c.path}>{c.name}</a> <span aria-hidden="true">/</span>
+              </>
+            ) : (
+              <span aria-current="page">{c.name}</span>
+            ),
+          )
+        }
+      </nav>
+
+      <article class="pdp">
+        <ProductGallery client:load images={gallery} name={product.name} />
+
+        <div class="pdp-info">
+          {product.badge && <p class="kicker">{product.badge}</p>}
+          <h1 class="pdp-title">{product.name}</h1>
+          {product.subtitle && <p class="muted lead">{product.subtitle}</p>}
+          <p class="card-price pdp-price">
+            <span class="price-now">{formatPrice(product.price, config.money)}</span>
+            {
+              onSale && product.compareAtPrice && (
+                <s class="price-old"><span class="sr-only">Antes </span>{formatPrice(product.compareAtPrice, config.money)}</s>
+              )
+            }
+            {secondary && <span class="price-alt">{secondary}</span>}
+          </p>
+
+          <ProductBuy client:load product={product} money={config.money} consultUrl={consultUrl} />
+
+          {
+            paragraphs.length > 0 && (
+              <div class="pdp-desc">
+                <h2 class="pdp-h2">Descripción</h2>
+                {paragraphs.map((p) => <p>{p}</p>)}
+              </div>
+            )
+          }
+          {
+            product.specs && product.specs.length > 0 && (
+              <div>
+                <h2 class="pdp-h2">Características</h2>
+                <dl class="specs">
+                  {product.specs.map((s) => (
+                    <div><dt>{s.label}</dt><dd>{s.value}</dd></div>
+                  ))}
+                </dl>
+              </div>
+            )
+          }
+        </div>
+      </article>
+    </div>
+  </section>
+
+  {
+    related.length > 0 && (
+      <section class="section" aria-labelledby="related-title">
+        <div class="container">
+          <h2 id="related-title" class="section-title">También te puede gustar</h2>
+          <ProductGrid client:visible products={related} money={config.money} base={urls.base} />
+        </div>
+      </section>
+    )
+  }
+</Base>

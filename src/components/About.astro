@@ -1,0 +1,38 @@
+---
+import type { AboutConfig } from '../types.ts';
+import { splitHighlight } from '../lib/format.ts';
+import AboutCarousel from './AboutCarousel.svelte';
+import { makeUrls } from '../lib/urls.ts';
+import SocialIcons from './SocialIcons.astro';
+
+interface Props {
+  about: AboutConfig;
+  whatsappUrl: string;
+  base: string;
+  icons?: Record<string, string>;
+}
+const { about, whatsappUrl, base, icons } = Astro.props;
+const urls = makeUrls(base);
+const segments = splitHighlight(about.title);
+// Si el CTA es "#", usamos el WhatsApp del comercio.
+const ctaHref = about.cta ? (about.cta.href === '#' ? whatsappUrl : urls.resolve(about.cta.href)) : null;
+---
+
+<section id="nosotros" class="section" aria-labelledby="about-title" data-section="about">
+  <div class="container">
+    <div class="about-card">
+      {about.gallery.length > 0 && <AboutCarousel client:visible images={about.gallery} />}
+      <div class="about-info">
+        {about.avatar && <img class="avatar" src={about.avatar.src} alt={about.avatar.alt} width="72" height="72" loading="lazy" decoding="async" />}
+        <span class="badge" data-bind="about.badge" data-hide-empty hidden={!about.badge}>{about.badge}</span>
+        <h2 id="about-title" class="section-title" data-bind="about.title" data-rich>
+          {segments.map((s) => (s.highlight ? <span class="accent-text">{s.text}</span> : s.text))}
+        </h2>
+        <p class="muted about-text" data-bind="about.text">{about.text}</p>
+        {(about.socials?.length ?? 0) > 0 && <SocialIcons socials={about.socials!} icons={icons} />}
+        <a class="link-arrow" href={urls.about()}>Conócenos más</a>
+        {ctaHref && about.cta && <a class="btn" href={ctaHref} target={ctaHref.startsWith('http') ? '_blank' : undefined} rel="noopener">{about.cta.label}</a>}
+      </div>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,19 @@
+---
+import '../../styles/admin.css';
+import SuperApp from '../../admin/super/components/SuperApp.svelte';
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Superadmin</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body class="admin">
+    <SuperApp client:only="svelte" />
+  </body>
+</html>

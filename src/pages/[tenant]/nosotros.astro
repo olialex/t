@@ -1,0 +1,58 @@
+---
+import Base from '../../layouts/Base.astro';
+import AboutCarousel from '../../components/AboutCarousel.svelte';
+import SocialIcons from '../../components/SocialIcons.astro';
+import { getStorefront } from '../../lib/data/index.ts';
+import { makeUrls, storeBase } from '../../lib/urls.ts';
+import { notFoundResponse, siteOrigin } from '../../lib/http.ts';
+import { aboutJsonLd, breadcrumbJsonLd, pageSeo, plainText, titleWith } from '../../lib/seo.ts';
+import { buildWhatsAppUrl } from '../../lib/whatsapp.ts';
+import { splitHighlight } from '../../lib/format.ts';
+
+const store = await getStorefront(Astro.params.tenant);
+if (!store) return notFoundResponse('Esta tienda no existe.');
+const { config } = store;
+const { about } = config;
+const urls = makeUrls(storeBase(config.slug));
+const origin = siteOrigin(Astro.url);
+
+const own = config.pagesSeo?.about;
+const seo = pageSeo({
+  config, urls, origin, path: urls.about(),
+  title: own?.title ?? titleWith('Nosotros', config.name),
+  image: own?.image ?? about.gallery[0] ?? about.avatar,
+  description: own?.description ?? (plainText(about.text) || `Conoce a ${config.name}.`),
+  jsonLd: [
+    ...aboutJsonLd(config, urls, origin),
+    breadcrumbJsonLd([{ name: 'Inicio', path: urls.home() }, { name: 'Nosotros', path: urls.about() }], origin),
+  ],
+});
+
+const segments = splitHighlight(about.title);
+const whatsappUrl = buildWhatsAppUrl(config.checkout.phone, `Hola, ${config.name}. Quisiera hacer una consulta.`);
+const ctaHref = about.cta ? (about.cta.href === '#' ? whatsappUrl : urls.resolve(about.cta.href)) : null;
+---
+
+<Base store={store} seo={seo}>
+  <section class="section page-head">
+    <div class="container">
+      <nav class="crumbs" aria-label="Ruta"><a href={urls.home()}>Inicio</a> <span aria-hidden="true">/</span> <span aria-current="page">Nosotros</span></nav>
+      {about.badge && <p class="kicker">{about.badge}</p>}
+      <h1 class="section-title section-title--xl">{segments.map((s) => (s.highlight ? <span class="accent-text">{s.text}</span> : s.text))}</h1>
+    </div>
+  </section>
+
+  <section class="section section--tight" aria-label={`Sobre ${config.name}`}>
+    <div class="container">
+      <div class="about-card">
+        {about.gallery.length > 0 && <AboutCarousel client:visible images={about.gallery} />}
+        <div class="about-info">
+          {about.avatar && <img class="avatar" src={about.avatar.src} alt={about.avatar.alt} width="72" height="72" decoding="async" />}
+          <p class="muted about-page-text">{about.text}</p>
+          {(about.socials?.length ?? 0) > 0 && <SocialIcons socials={about.socials!} icons={store.icons} />}
+          {ctaHref && about.cta && <a class="btn" href={ctaHref} target={ctaHref.startsWith('http') ? '_blank' : undefined} rel="noopener">{about.cta.label}</a>}
+        </div>
+      </div>
+    </div>
+  </section>
+</Base>

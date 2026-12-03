@@ -1,0 +1,33 @@
+---
+import type { SocialLink } from '../types.ts';
+import Icon from './Icon.svelte';
+import { libSvg } from '../lib/svg.ts';
+import { guessNetwork } from '../lib/socials.ts';
+
+interface Props {
+  socials: SocialLink[];
+  /** Biblioteca SVG (slug → svg) para los iconos `lib:`. */
+  icons?: Record<string, string>;
+  label?: string;
+}
+const { socials, icons, label = 'Redes sociales' } = Astro.props;
+const items = socials.map((s) => {
+  const network = s.network ?? guessNetwork(s.href);
+  const svg = libSvg(network, icons);
+  return { ...s, name: svg || !network.startsWith('lib:') ? network : 'web', svg };
+});
+---
+
+{
+  items.length > 0 && (
+    <ul class="socials" aria-label={label}>
+      {items.map((s) => (
+        <li>
+          <a class="social-link" href={s.href} target={s.href.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer me" aria-label={s.label} title={s.label}>
+            <Icon name={s.name} svg={s.svg} size={18} />
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+}

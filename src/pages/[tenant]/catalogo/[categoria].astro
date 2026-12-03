@@ -1,0 +1,83 @@
+---
+import Base from '../../../layouts/Base.astro';
+import Catalog from '../../../components/Catalog.svelte';
+import { getStorefront } from '../../../lib/data/index.ts';
+import { DEFAULT_FILTERS, categoryPage, categorySlug, filtersFromParams } from '../../../lib/filters.ts';
+import { makeUrls, storeBase } from '../../../lib/urls.ts';
+import { notFoundResponse, siteOrigin } from '../../../lib/http.ts';
+import { breadcrumbJsonLd, categoryTrail, itemListJsonLd, pageSeo, titleWith } from '../../../lib/seo.ts';
+
+const store = await getStorefront(Astro.params.tenant);
+if (!store) return notFoundResponse('Esta tienda no existe.');
+const { config, categories, products } = store;
+const urls = makeUrls(storeBase(config.slug));
+const origin = siteOrigin(Astro.url);
+
+// Una categoría sin productos (o que no existe) da 404: así no hay páginas vacías en Google.
+const page = categoryPage(categories, products, Astro.params.categoria);
+if (!page) return notFoundResponse('Esa categoría no existe o todavía no tiene productos.');
+const { category, items, children } = page;
+
+const trail = categoryTrail(categories, category.id);
+const path = urls.category(categorySlug(category));
+// Dentro de la categoría los filtros siguen en la URL (?orden=…) y no se indexan. La categoría ya viene fija.
+const hasFilters = [...Astro.url.searchParams.keys()].some((k) => k !== 'preview');
+const initialFilters = { ...filtersFromParams(Astro.url.searchParams, categories), category: DEFAULT_FILTERS.category };
+
+const description = category.description
+  ? `${category.description}. ${items.length} productos en ${config.name}.`
+  : `${category.name} en ${config.name}: ${items.length} productos para pedir por WhatsApp.`;
+const seo = pageSeo({
+  config, urls, origin, path,
+  title: titleWith(category.name, config.name),
+  description,
+  image: items[0]?.image,
+  noindex: hasFilters,
+  jsonLd: [
+    breadcrumbJsonLd([
+      { name: 'Inicio', path: urls.home() },
+      { name: config.catalog.title, path: urls.catalog() },
+      ...trail.map((c) => ({ name: c.name, path: urls.category(categorySlug(c)) })),
+    ], origin),
+    itemListJsonLd(items, urls, origin),
+  ],
+});
+---
+
+<Base store={store} seo={seo}>
+  <section id="catalogo" class="section page-head" aria-labelledby="cat-title">
+    <div class="container container--tight">
+      <nav class="crumbs" aria-label="Ruta">
+        <a href={urls.home()}>Inicio</a> <span aria-hidden="true">/</span>
+        <a href={urls.catalog()}>{config.catalog.title}</a>
+        {
+          trail.map((c, i) => (
+            <>
+              {' '}<span aria-hidden="true">/</span>{' '}
+              {i < trail.length - 1 ? <a href={urls.category(categorySlug(c))}>{c.name}</a> : <span aria-current="page">{c.name}</span>}
+            </>
+          ))
+        }
+      </nav>
+      <h1 id="cat-title" class="section-title section-title--xl">{category.name}</h1>
+      {category.description && <p class="muted lead page-lead">{category.description}</p>}
+      {
+        children.length > 0 && (
+          <ul class="pill-row" aria-label={`Subcategorías de ${category.name}`}>
+            {children.map((c) => <li><a class="pill" href={urls.category(c.slug)}>{c.name} <span class="muted">({c.count})</span></a></li>)}
+          </ul>
+        )
+      }
+      <Catalog
+        client:load
+        products={items}
+        categories={categories}
+        money={config.money}
+        initial={initialFilters}
+        title={category.name}
+        searchPlaceholder={config.catalog.searchPlaceholder}
+        base={urls.base}
+      />
+    </div>
+  </section>
+</Base>
