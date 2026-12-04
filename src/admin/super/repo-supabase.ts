@@ -3,6 +3,8 @@ import { RepoError } from '../repo.ts';
 import type { AuditEntry, NewTenantInput, TenantPatch, TenantRow } from '../../lib/super.ts';
 import type { LibraryIcon } from '../../lib/svg.ts';
 import type { CreatedTenant, OwnerCredentials, SuperRepo, SuperSession, TenantSaved } from './types.ts';
+import type { PlatformFont } from '../../types.ts';
+import { sanitizePlatformFont } from '../../lib/fonts.ts';
 
 /**
  * SUPERADMIN CON SUPABASE REAL
@@ -158,6 +160,43 @@ export function createSuperSupabaseRepo(opts: Options): SuperRepo {
     },
     async deleteIcon(slug: string) {
       const { error } = await sb.from('platform_icons').delete().eq('slug', slug);
+      if (error) throw explain(error);
+    },
+
+    async listFonts() {
+      const { data, error } = await sb.from('platform_fonts').select('id, name, family, category, source, url, format, created_at').order('name');
+      if (error) throw explain(error);
+      return ((data ?? []) as Row[]).map(sanitizePlatformFont).filter((f): f is PlatformFont => f !== null);
+    },
+    async saveFont(font: PlatformFont, file?: { bytes: Uint8Array; mime: string; fileName: string }) {
+      let url = font.url;
+      if (file) {
+        const ext = (/\.(woff2|woff|ttf|otf)$/i.exec(file.fileName)?.[1] ?? 'woff2').toLowerCase();
+        const path = `${font.id}/${crypto.randomUUID()}.${ext}`;
+        const blob = new Blob([new Uint8Array(file.bytes)], { type: file.mime });
+        const { error: upErr } = await sb.storage.from('platform-fonts').upload(path, blob, {
+          contentType: file.mime,
+          cacheControl: '31536000',
+          upsert: true,
+        });
+        if (upErr) throw new RepoError('No se pudo subir el archivo de fuente.', 'validation');
+        url = sb.storage.from('platform-fonts').getPublicUrl(path).data.publicUrl;
+      }
+      const row = {
+        id: font.id,
+        name: font.name,
+        family: font.family,
+        category: font.category,
+        source: font.source,
+        url,
+        format: font.format ?? null,
+      };
+      const { data, error } = await sb.from('platform_fonts').upsert(row).select('id, name, family, category, source, url, format, created_at').single();
+      if (error) throw explain(error);
+      return sanitizePlatformFont(data)!;
+    },
+    async deleteFont(id: string) {
+      const { error } = await sb.from('platform_fonts').delete().eq('id', id);
       if (error) throw explain(error);
     },
 

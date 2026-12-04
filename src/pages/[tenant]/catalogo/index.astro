@@ -1,11 +1,13 @@
 ---
 import Base from '../../../layouts/Base.astro';
+import PageHero from '../../../components/PageHero.astro';
 import Catalog from '../../../components/Catalog.svelte';
 import { getStorefront } from '../../../lib/data/index.ts';
 import { filtersFromParams } from '../../../lib/filters.ts';
 import { makeUrls, storeBase } from '../../../lib/urls.ts';
 import { notFoundResponse, siteOrigin } from '../../../lib/http.ts';
 import { breadcrumbJsonLd, itemListJsonLd, pageSeo, titleWith } from '../../../lib/seo.ts';
+import { plural } from '../../../lib/format.ts';
 
 const store = await getStorefront(Astro.params.tenant);
 if (!store) return notFoundResponse('Esta tienda no existe.');
@@ -33,11 +35,17 @@ const seo = pageSeo({
 ---
 
 <Base store={store} seo={seo}>
-  <section id="catalogo" class="section page-head" aria-labelledby="catalog-title">
+  <PageHero
+    crumbs={[{ label: 'Inicio', href: urls.home() }, { label: config.catalog.title }]}
+    kicker={config.catalog.kicker || 'Tienda'}
+    meta={plural(products.length, 'producto', 'productos')}
+    title={config.catalog.title}
+    titleId="catalog-title"
+    subtitle={`Explora todo lo disponible en ${config.name} y arma tu pedido directo por WhatsApp.`}
+  />
+
+  <section id="catalogo" class="section section--tight" aria-labelledby="catalog-title">
     <div class="container container--tight">
-      <nav class="crumbs" aria-label="Ruta"><a href={urls.home()}>Inicio</a> <span aria-hidden="true">/</span> <span aria-current="page">{config.catalog.title}</span></nav>
-      {config.catalog.kicker && <p class="kicker">{config.catalog.kicker}</p>}
-      <h1 id="catalog-title" class="section-title section-title--xl">{config.catalog.title}</h1>
       <Catalog
         client:load
         products={products}

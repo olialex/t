@@ -109,7 +109,13 @@ function migrate(state: State): State {
   const demo = demoStorefront();
   state.collections ??= demo.collections;
   state.config.home ??= demo.config.home;
-  state.config.theme.cardStyle ??= 'classic';
+  const rawTheme = state.config.theme as unknown as Record<string, unknown>;
+  if (rawTheme.preset === 'night') state.config.theme.preset = 'dark';
+  else if (rawTheme.preset !== 'dark') state.config.theme.preset = 'light';
+  if (!state.config.theme.bgTone) {
+    state.config.theme.bgTone = rawTheme.preset === 'warm' ? 'soft' : 'pure';
+  }
+  state.config.theme.cardStyle = state.config.theme.cardStyle === 'boxed' ? 'boxed' : 'classic';
   return state;
 }
 
@@ -228,6 +234,21 @@ export function createLocalRepo(opts: LocalOptions): AdminRepo {
         { slug: 'zapato', name: 'Zapato', svg: d('<path d="M3 17h18v-2l-5-2-3-5-3 2-5 2z"/>') },
         { slug: 'taza', name: 'Taza', svg: d('<path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h2a2 2 0 0 1 0 4h-2"/>') },
       ];
+    },
+    async listFonts() {
+      const { PLATFORM_FONTS_STORAGE_KEY, SEED_PLATFORM_FONTS, sanitizePlatformFont } = await import('../lib/fonts.ts');
+      try {
+        const raw = opts.storage.getItem(PLATFORM_FONTS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            return parsed.map(sanitizePlatformFont).filter((f): f is NonNullable<typeof f> => f !== null);
+          }
+        }
+      } catch {
+        /* fallback a las fuentes curadas */
+      }
+      return structuredClone(SEED_PLATFORM_FONTS);
     },
     async listCollections() {
       return structuredClone(state.collections);

@@ -114,3 +114,35 @@ test('la vista previa avisa a la franja de categorías con un evento', () => {
   assert.ok(events[0].detail.icons.gorra.startsWith('<svg'));
   assert.deepEqual(win.__listoCategoryVisuals, events[0].detail);
 });
+
+import { discountPercent, parseDescriptionSections, previewSummary, uniqueGallery } from '../src/lib/product-presentation.ts';
+
+test('product-presentation: uniqueGallery filtra vacíos y duplicados sin perder alt/thumb', () => {
+  const out = uniqueGallery(
+    [
+      { src: '', alt: 'vacío' },
+      { src: 'https://img/a.webp', alt: 'A', thumb: 'https://img/a_t.webp' },
+      { src: 'https://img/a.webp', alt: 'Duplicada' },
+      { src: 'https://img/b.webp', alt: 'B' },
+    ],
+    { src: 'https://img/a.webp', alt: 'Portada' },
+  );
+  assert.equal(out.length, 2);
+  assert.deepEqual(out.map((i) => i.src), ['https://img/a.webp', 'https://img/b.webp']);
+  assert.equal(out[0]!.thumb, 'https://img/a_t.webp');
+  assert.deepEqual(uniqueGallery([], { src: '', alt: '' }), []);
+});
+
+test('product-presentation: discountPercent, previewSummary y parseDescriptionSections', () => {
+  assert.equal(discountPercent({ price: 15, compareAtPrice: 20 }), 25);
+  assert.equal(discountPercent({ price: 20, compareAtPrice: 20 }), null);
+  assert.equal(discountPercent({ price: 10 }), null);
+
+  assert.equal(previewSummary('Texto largo\n- punto', 'Subtítulo breve'), 'Subtítulo breve');
+  const trimmed = previewSummary('- Primer beneficio importante con mucho texto adicional para validar el corte en palabras limpias sin cortar a mitad de palabra.', undefined, 65);
+  assert.ok(trimmed.length <= 65 && trimmed.endsWith('…'));
+
+  const parsed = parseDescriptionSections('Fórmula suave diaria.\n\n- Sin fragancia\n• Apta para piel sensible\n✔ Hidratación 48h\n\nModo de uso diario.');
+  assert.deepEqual(parsed.paragraphs, ['Fórmula suave diaria.', 'Modo de uso diario.']);
+  assert.deepEqual(parsed.highlights, ['Sin fragancia', 'Apta para piel sensible', 'Hidratación 48h']);
+});

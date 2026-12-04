@@ -1,0 +1,62 @@
+---
+import { splitHighlight } from '../lib/format.ts';
+
+export interface Crumb {
+  label: string;
+  href?: string;
+}
+
+interface Props {
+  crumbs: Crumb[];
+  kicker?: string;
+  title: string;
+  titleId?: string;
+  subtitle?: string;
+  meta?: string;
+  highlight?: boolean;
+}
+
+const {
+  crumbs,
+  kicker,
+  title,
+  titleId,
+  subtitle,
+  meta,
+  highlight = false,
+} = Astro.props;
+
+const segments = highlight ? splitHighlight(title) : [{ text: title, highlight: false }];
+---
+
+<header class="page-hero" aria-labelledby={titleId}>
+  <div class="container">
+    <div class="page-hero-inner">
+      <nav class="crumbs page-hero-crumbs" aria-label="Ruta">
+        {
+          crumbs.map((c, i) => (
+            <>
+              {i > 0 && <span class="crumb-sep" aria-hidden="true">/</span>}
+              {c.href ? <a href={c.href}>{c.label}</a> : <span aria-current="page">{c.label}</span>}
+            </>
+          ))
+        }
+      </nav>
+
+      {(kicker || meta) && (
+        <div class="page-hero-top">
+          {kicker && <p class="kicker page-hero-kicker">{kicker}</p>}
+          {meta && <span class="page-hero-meta">{meta}</span>}
+        </div>
+      )}
+
+      <h1 id={titleId} class="page-hero-title">
+        {segments.map((s) => (s.highlight ? <span class="accent-text">{s.text}</span> : s.text))}
+      </h1>
+
+      {subtitle && <p class="muted lead page-hero-sub">{subtitle}</p>}
+
+      {Astro.slots.has('default') && <div class="page-hero-extra"><slot /></div>}
+    </div>
+  </div>
+</header>

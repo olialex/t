@@ -913,6 +913,10 @@
       height: 52px;
       padding: 0;
       justify-content: center;
+      transition: bottom 0.2s var(--ease), transform 0.15s;
+    }
+    :global(body.has-pdp-sticky) .ai-launch {
+      bottom: calc(var(--bottom-nav-h) + 74px + env(safe-area-inset-bottom));
     }
     .ai-launch-text { display: none; }
     .ai-launch[aria-expanded='true'] { display: none; }

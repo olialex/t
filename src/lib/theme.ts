@@ -1,20 +1,129 @@
-import type { CardStyle, FontKind, ThemeConfig, ThemePreset } from '../types.ts';
+import type { BgTone, CardStyle, FontKind, PlatformFont, ThemeConfig, ThemePreset } from '../types.ts';
+import { googleFontCssUrl, resolvePageFonts, SYSTEM_FONT_STACKS } from './fonts.ts';
 
 export const CARD_STYLES: { id: CardStyle; label: string; hint: string }[] = [
-  { id: 'classic', label: 'Clásica', hint: 'Foto arriba, textos y botón debajo' },
-  { id: 'boxed', label: 'Tarjeta', hint: 'Con borde, precio y botón redondo' },
-  { id: 'overlay', label: 'Editorial', hint: 'Textos sobre la foto' },
+  { id: 'classic', label: 'Clásica', hint: 'Limpia y vertical, con botón amplio debajo' },
+  { id: 'boxed', label: 'Cards', hint: 'Enmarcada en tarjeta, precio y botón circular' },
 ];
-/** Si la configuración es vieja o tiene un valor raro, se usa la clásica. */
+
+/** Si la configuración es vieja o tiene un valor distinto ('overlay' u otro), cae en «classic». */
 export const cardStyleOf = (theme: Pick<ThemeConfig, 'cardStyle'>): CardStyle =>
-  CARD_STYLES.some((c) => c.id === theme.cardStyle) ? (theme.cardStyle as CardStyle) : 'classic';
+  theme.cardStyle === 'boxed' ? 'boxed' : 'classic';
+
+export const THEME_PRESETS: { id: ThemePreset; label: string; hint: string }[] = [
+  { id: 'light', label: 'Claro', hint: 'Superficies luminosas desde blanco puro hasta gris claro' },
+  { id: 'dark', label: 'Oscuro', hint: 'Superficies oscuras desde negro profundo hasta gris carbón' },
+];
+
+export interface BgToneOption {
+  id: BgTone;
+  label: string;
+  bg: string;
+  surface: string;
+  cardBg: string;
+  text: string;
+  muted: string;
+  line: string;
+  scheme: 'light' | 'dark';
+}
+
+export const BG_TONES: Record<ThemePreset, BgToneOption[]> = {
+  light: [
+    {
+      id: 'pure',
+      label: 'Blanco',
+      bg: '#FFFFFF',
+      surface: '#F6F6F8',
+      cardBg: '#FFFFFF',
+      text: '#111217',
+      muted: '#575866',
+      line: '#E4E5EA',
+      scheme: 'light',
+    },
+    {
+      id: 'soft',
+      label: 'Gris suave',
+      bg: '#F4F4F6',
+      surface: '#EAEAEF',
+      cardBg: '#FFFFFF',
+      text: '#121318',
+      muted: '#555664',
+      line: '#DCDCE3',
+      scheme: 'light',
+    },
+    {
+      id: 'gray',
+      label: 'Gris claro',
+      bg: '#E6E7EC',
+      surface: '#DBDCE3',
+      cardBg: '#F4F5F8',
+      text: '#111218',
+      muted: '#474854',
+      line: '#CACBD5',
+      scheme: 'light',
+    },
+  ],
+  dark: [
+    {
+      id: 'pure',
+      label: 'Negro',
+      bg: '#090A0D',
+      surface: '#13151B',
+      cardBg: '#161820',
+      text: '#F5F6FA',
+      muted: '#A1A4B3',
+      line: '#242733',
+      scheme: 'dark',
+    },
+    {
+      id: 'soft',
+      label: 'Carbón',
+      bg: '#15171C',
+      surface: '#1F222A',
+      cardBg: '#232730',
+      text: '#F4F5F8',
+      muted: '#A4A7B6',
+      line: '#2E323D',
+      scheme: 'dark',
+    },
+    {
+      id: 'gray',
+      label: 'Gris oscuro',
+      bg: '#22252D',
+      surface: '#2D313B',
+      cardBg: '#323642',
+      text: '#F5F6F9',
+      muted: '#B6B9C7',
+      line: '#404554',
+      scheme: 'dark',
+    },
+  ],
+};
+
+export function normalizePreset(raw: unknown): ThemePreset {
+  return raw === 'dark' || raw === 'night' ? 'dark' : 'light';
+}
+
+export function normalizeBgTone(raw: unknown): BgTone {
+  return raw === 'soft' || raw === 'gray' ? raw : 'pure';
+}
+
+export function paletteFor(preset: ThemePreset, bgTone: BgTone = 'pure'): BgToneOption {
+  const list = BG_TONES[preset] ?? BG_TONES.light;
+  return list.find((t) => t.id === bgTone) ?? list[0]!;
+}
 
 // ---------- Color: utilidades ----------
 
 const HEX = /^#?([0-9a-f]{6})$/i;
 
-export function isHex(value: string): boolean {
-  return HEX.test(String(value).trim());
+export function isHex(value: unknown): value is string {
+  return typeof value === 'string' && HEX.test(value.trim());
+}
+
+export function cleanHex(value: unknown): string | undefined {
+  if (!isHex(value)) return undefined;
+  return `#${value.replace('#', '').trim().toUpperCase()}`;
 }
 
 function toRgb(hex: string): [number, number, number] {
@@ -62,39 +171,23 @@ function mix(a: string, b: string, amountOfB: number): string {
 
 /**
  * Acerca el color hacia negro (o blanco en modo oscuro) hasta cumplir el contraste mínimo
- * contra el fondo. Sirve para usar el acento como TEXTO (precios, enlaces) sin perder legibilidad.
+ * contra el fondo. Sirve para usar el acento o títulos personalizados sin perder legibilidad.
  */
 export function ensureContrast(color: string, background: string, min = 4.5): string {
   const target = luminance(background) > 0.5 ? '#000000' : '#FFFFFF';
   let current = color;
-  for (let step = 0; step < 20 && contrastRatio(current, background) < min; step += 1) {
+  for (let step = 0; step < 24 && contrastRatio(current, background) < min; step += 1) {
     current = mix(current, target, 0.1);
   }
   return current;
 }
 
-// ---------- Presets ----------
-
-interface Palette {
-  bg: string;
-  surface: string;
-  text: string;
-  muted: string;
-  line: string;
-  scheme: 'light' | 'dark';
-}
-
-export const PALETTES: Record<ThemePreset, Palette> = {
-  minimal: { bg: '#FFFFFF', surface: '#F7F7F5', text: '#14141A', muted: '#5B5B66', line: '#E6E6E1', scheme: 'light' },
-  warm: { bg: '#FBF8F3', surface: '#F3EDE3', text: '#2A2118', muted: '#6B5E50', line: '#E4DACB', scheme: 'light' },
-  night: { bg: '#101114', surface: '#181A1F', text: '#F3F3F5', muted: '#A4A6AF', line: '#2A2D34', scheme: 'dark' },
+export const PALETTES: Record<ThemePreset, BgToneOption> = {
+  light: BG_TONES.light[0]!,
+  dark: BG_TONES.dark[0]!,
 };
 
-export const FONT_STACKS: Record<FontKind, string> = {
-  sans: `"Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`,
-  serif: `"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif`,
-  rounded: `ui-rounded, "SF Pro Rounded", "Nunito", "Quicksand", system-ui, sans-serif`,
-};
+export const FONT_STACKS: Record<FontKind, string> = SYSTEM_FONT_STACKS;
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -116,54 +209,82 @@ export function accessibleAccent(hex: string, min = 4.5): string {
 const FALLBACK_ACCENT = '#2F6F5E';
 
 /** Variables CSS que se ponen en <html style="..."> según lo que el comerciante configuró. */
-export function buildThemeVars(theme: ThemeConfig): Record<string, string> {
-  const palette = PALETTES[theme.preset] ?? PALETTES.minimal;
-  const requested = isHex(theme.accent) ? `#${theme.accent.replace('#', '').toUpperCase()}` : FALLBACK_ACCENT;
+export function buildThemeVars(theme: ThemeConfig, platformFonts: PlatformFont[] = []): Record<string, string> {
+  const preset = normalizePreset(theme.preset);
+  const bgTone = normalizeBgTone(theme.bgTone);
+  const palette = paletteFor(preset, bgTone);
+  const requested = cleanHex(theme.accent) ?? FALLBACK_ACCENT;
   const accent = accessibleAccent(requested);
-  const radius = clamp(Number.isFinite(theme.radius) ? theme.radius : 12, 0, 28);
+  const radius = clamp(Number.isFinite(theme.radius) ? theme.radius : 14, 0, 28);
 
   const accentHover = mix(accent, palette.scheme === 'light' ? '#000000' : '#FFFFFF', 0.12);
-  const accentSoft = mix(accent, palette.bg, 0.88);
+  const requestedSecondary = cleanHex(theme.secondaryColor);
+  const secondary = requestedSecondary ? accessibleAccent(requestedSecondary) : accent;
+  const accentSoft = mix(requestedSecondary ?? accent, palette.bg, 0.87);
+
   // El acento también se usa como TEXTO sobre el fondo, la superficie y el tono suave (chips, badges).
-  // Se oscurece (o aclara en modo noche) hasta cumplir contraste AA sobre los tres.
   let accentInk = accent;
+  let secondaryInk = secondary;
   for (let i = 0; i < 3; i += 1) {
-    for (const surface of [palette.bg, palette.surface, accentSoft]) accentInk = ensureContrast(accentInk, surface);
+    for (const surface of [palette.bg, palette.surface, palette.cardBg, accentSoft]) {
+      accentInk = ensureContrast(accentInk, surface);
+      secondaryInk = ensureContrast(secondaryInk, surface);
+    }
   }
 
-  const baseStack = FONT_STACKS[theme.font] ?? FONT_STACKS.sans;
-  const display = theme.googleFont && /^[\w\s-]{2,40}$/.test(theme.googleFont)
-    ? `"${theme.googleFont.trim()}", ${baseStack}`
-    : baseStack;
+  let danger = palette.scheme === 'light' ? '#B3261E' : '#FF8A80';
+  for (const surface of [palette.bg, palette.surface, palette.cardBg]) {
+    danger = ensureContrast(danger, surface, 4.5);
+  }
+
+  const requestedHeading = cleanHex(theme.headingColor);
+  const headingColor = requestedHeading ? ensureContrast(requestedHeading, palette.bg, 4.5) : palette.text;
+
+  const requestedHeaderBg = cleanHex(theme.headerBg);
+  const headerBg = requestedHeaderBg ?? palette.bg;
+  const headerText = requestedHeaderBg ? readableOn(requestedHeaderBg) : palette.text;
+  const headerMuted = requestedHeaderBg ? mix(headerText, requestedHeaderBg, 0.28) : palette.muted;
+  const headerLine = requestedHeaderBg ? mix(requestedHeaderBg, headerText, 0.16) : palette.line;
+
+  const fonts = resolvePageFonts(theme, platformFonts);
 
   return {
     '--bg': palette.bg,
     '--surface': palette.surface,
+    '--card-bg': palette.cardBg,
     '--text': palette.text,
+    '--heading-color': headingColor,
     '--muted': palette.muted,
     '--line': palette.line,
+    '--header-bg': headerBg,
+    '--header-text': headerText,
+    '--header-muted': headerMuted,
+    '--header-line': headerLine,
     '--accent': accent,
     '--accent-hover': accentHover,
     '--accent-ink': accentInk,
     '--accent-soft': accentSoft,
-    '--danger': palette.scheme === 'light' ? '#B3261E' : '#FF8A80',
+    '--secondary': secondary,
+    '--secondary-ink': secondaryInk,
+    '--on-secondary': readableOn(secondary),
+    '--danger': danger,
     '--on-accent': readableOn(accent),
     '--radius': `${radius}px`,
-    '--font': display,
+    '--font': fonts.bodyStack,
+    '--font-body': fonts.bodyStack,
+    '--font-heading': fonts.headingStack,
     '--card-ratio': theme.cardRatio === '4 / 5' ? '4 / 5' : '1 / 1',
     'color-scheme': palette.scheme,
   };
 }
 
-export function themeStyle(theme: ThemeConfig): string {
-  return Object.entries(buildThemeVars(theme))
+export function themeStyle(theme: ThemeConfig, platformFonts: PlatformFont[] = []): string {
+  return Object.entries(buildThemeVars(theme, platformFonts))
     .map(([k, v]) => `${k}:${v}`)
     .join(';');
 }
 
 /** URL de Google Fonts, solo si el nombre es seguro. Si no, null (no se carga nada). */
 export function googleFontHref(name?: string): string | null {
-  if (!name || !/^[\w\s-]{2,40}$/.test(name)) return null;
-  const family = name.trim().replace(/\s+/g, '+');
-  return `https://fonts.googleapis.com/css2?family=${family}:wght@400;500;600;700&display=swap`;
+  return name ? googleFontCssUrl(name) : null;
 }

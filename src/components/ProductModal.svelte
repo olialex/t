@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import Dialog from './Dialog.svelte';
   import Icon from './Icon.svelte';
   import type { MoneyConfig, Selections } from '../types.ts';
   import { addToCart, closePanel, modalProduct, openPanel, showToast, panel } from '../stores/index.ts';
   import { formatPrice, formatSecondary } from '../lib/format.ts';
   import { isOnSale } from '../lib/filters.ts';
+  import { discountPercent, previewSummary, uniqueGallery } from '../lib/product-presentation.ts';
   import { makeUrls } from '../lib/urls.ts';
 
   let { money, base }: { money: MoneyConfig; base: string } = $props();
@@ -12,23 +14,40 @@
 
   let slide = $state(0);
   let selections: Selections = $state({});
+  let track: HTMLDivElement | undefined = $state();
 
   const product = $derived($modalProduct);
-  const gallery = $derived(product ? (product.gallery.length ? product.gallery : [product.image]) : []);
+  const gallery = $derived(product ? uniqueGallery(product.gallery, product.image) : []);
   const onSale = $derived(product ? isOnSale(product) : false);
+  const discount = $derived(product ? discountPercent(product) : null);
   const secondary = $derived(product ? formatSecondary(product.price, money) : null);
+  const summary = $derived(product ? previewSummary(product.description, product.subtitle, 140) : '');
 
   // Cada vez que se abre otro producto, reiniciamos galería y selección.
   $effect(() => {
     if ($panel === 'product' && product) {
       slide = 0;
       selections = {};
+      void tick().then(() => {
+        if (track) track.scrollTo({ left: 0, behavior: 'auto' });
+      });
     }
   });
 
-  function go(delta: number) {
+  function onScroll() {
+    if (!track || track.clientWidth <= 0) return;
+    const next = Math.round(track.scrollLeft / track.clientWidth);
+    if (next !== slide && next >= 0 && next < gallery.length) slide = next;
+  }
+
+  function goToSlide(index: number) {
     const total = gallery.length;
-    slide = (((slide + delta) % total) + total) % total;
+    if (total <= 1) return;
+    const target = ((index % total) + total) % total;
+    slide = target;
+    if (track && track.clientWidth > 0) {
+      track.scrollTo({ left: target * track.clientWidth, behavior: 'smooth' });
+    }
   }
 
   function choose(name: string, value: string) {
@@ -47,100 +66,155 @@
   }
 </script>
 
-<Dialog id="product" variant="modal" label={product ? `Detalle de ${product.name}` : 'Detalle del producto'}>
+<Dialog id="product" variant="modal" label={product ? `Vista rápida de ${product.name}` : 'Vista rápida'}>
   {#if product}
-    <button type="button" class="icon-btn modal-close" aria-label="Cerrar detalle" onclick={closePanel}>
+    <span class="pm-handle" aria-hidden="true"></span>
+    <button type="button" class="icon-btn modal-close" aria-label="Cerrar vista rápida" onclick={closePanel}>
       <Icon name="close" />
     </button>
 
     <div class="pm">
       <div class="pm-media">
-        <div class="pm-viewport" role="group" aria-roledescription="carrusel" aria-label={`Fotos de ${product.name}`}>
-          {#each gallery as photo, i}
-            <img
-              src={photo.src}
-              alt={photo.alt}
-              width="800"
-              height="800"
-              decoding="async"
-              hidden={i !== slide}
-            />
-          {/each}
+        <div
+          class="pm-viewport"
+          role="group"
+          aria-roledescription="carrusel"
+          aria-label={`Fotos de ${product.name}`}
+        >
+          {#if gallery.length > 0}
+            <div class="carousel-track" bind:this={track} onscroll={onScroll}>
+              {#each gallery as photo, i (`${i}:${photo.src}`)}
+                <div class="carousel-slide">
+                  <img
+                    src={photo.src}
+                    alt={photo.alt || `${product.name}, foto ${i + 1}`}
+                    width="800"
+                    height="800"
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                    decoding="async"
+                  />
+                </div>
+              {/each}
+            </div>
+          {:else}
+            <div class="pm-empty" aria-hidden="true">
+              <Icon name="bag" size={40} />
+            </div>
+          {/if}
+
+          {#if !product.inStock}
+            <span class="chip chip--muted">Agotado</span>
+          {:else if discount}
+            <span class="chip chip--sale">-{discount}%</span>
+          {:else if product.badge}
+            <span class="chip">{product.badge}</span>
+          {/if}
+
           {#if gallery.length > 1}
-            <button type="button" class="nav-btn nav-btn--prev" aria-label="Foto anterior" onclick={() => go(-1)}>
+            <span class="carousel-counter" aria-hidden="true">{slide + 1} / {gallery.length}</span>
+            <button
+              type="button"
+              class="nav-btn nav-btn--prev"
+              aria-label="Foto anterior"
+              onclick={() => goToSlide(slide - 1)}
+            >
               <Icon name="left" size={16} />
             </button>
-            <button type="button" class="nav-btn nav-btn--next" aria-label="Foto siguiente" onclick={() => go(1)}>
+            <button
+              type="button"
+              class="nav-btn nav-btn--next"
+              aria-label="Foto siguiente"
+              onclick={() => goToSlide(slide + 1)}
+            >
               <Icon name="right" size={16} />
             </button>
+            <div class="carousel-dots" role="tablist" aria-label="Elegir foto">
+              {#each gallery as _, i}
+                <button
+                  type="button"
+                  class="carousel-dot"
+                  aria-label={`Foto ${i + 1} de ${gallery.length}`}
+                  aria-current={i === slide ? 'true' : undefined}
+                  onclick={() => goToSlide(i)}
+                ></button>
+              {/each}
+            </div>
           {/if}
         </div>
+
         {#if gallery.length > 1}
-          <div class="thumbs" role="group" aria-label="Elegir foto">
-            {#each gallery as photo, i}
+          <div class="thumbs pm-thumbs" role="group" aria-label="Miniaturas">
+            {#each gallery as photo, i (`thumb:${i}:${photo.src}`)}
               <button
                 type="button"
                 class="thumb"
                 aria-label={`Ver foto ${i + 1} de ${gallery.length}`}
                 aria-current={i === slide ? 'true' : undefined}
-                onclick={() => (slide = i)}
+                onclick={() => goToSlide(i)}
               >
-                <img src={photo.src} alt="" width="64" height="64" loading="lazy" decoding="async" />
+                <img src={photo.thumb ?? photo.src} alt="" width="64" height="64" loading="lazy" decoding="async" />
               </button>
             {/each}
           </div>
         {/if}
       </div>
 
-      <div class="pm-info">
-        {#if product.badge}<p class="kicker">{product.badge}</p>{/if}
-        <h2 class="pm-title">{product.name}</h2>
-        <p class="card-price pm-price">
-          <span class="price-now">{formatPrice(product.price, money)}</span>
-          {#if onSale && product.compareAtPrice}
-            <s class="price-old"><span class="sr-only">Antes </span>{formatPrice(product.compareAtPrice, money)}</s>
+      <div class="pm-side">
+        <div class="pm-info">
+          <div class="pm-head">
+            {#if product.badge}
+              <p class="kicker pm-kicker">{product.badge}</p>
+            {/if}
+            <h2 class="pm-title">{product.name}</h2>
+            <p class="card-price pm-price">
+              <span class="price-now">{formatPrice(product.price, money)}</span>
+              {#if onSale && product.compareAtPrice}
+                <s class="price-old"><span class="sr-only">Antes </span>{formatPrice(product.compareAtPrice, money)}</s>
+              {/if}
+              {#if secondary}<span class="price-alt">{secondary}</span>{/if}
+            </p>
+          </div>
+
+          {#if summary}
+            <p class="pm-summary">{summary}</p>
           {/if}
-          {#if secondary}<span class="price-alt">{secondary}</span>{/if}
-        </p>
-        {#if product.description}<p class="pm-desc">{product.description}</p>{:else if product.subtitle}<p class="pm-desc">{product.subtitle}</p>{/if}
 
-        {#each product.options ?? [] as option (option.name)}
-          <fieldset class="opt">
-            <legend>{option.name}{#if selections[option.name]}<span class="muted">: {selections[option.name]}</span>{/if}</legend>
-            <div class="opt-values">
-              {#each option.values as value (value.label)}
-                <button
-                  type="button"
-                  class="opt-btn"
-                  class:is-swatch={!!value.hex}
-                  aria-pressed={selections[option.name] === value.label}
-                  aria-label={value.hex ? `${option.name} ${value.label}` : undefined}
-                  title={value.label}
-                  style={value.hex ? `--swatch:${value.hex}` : undefined}
-                  onclick={() => choose(option.name, value.label)}
-                >
-                  {#if !value.hex}{value.label}{/if}
-                </button>
+          {#if (product.options?.length ?? 0) > 0}
+            <div class="pm-options">
+              {#each product.options ?? [] as option (option.name)}
+                <fieldset class="opt">
+                  <legend>{option.name}{#if selections[option.name]}<span class="muted">: {selections[option.name]}</span>{/if}</legend>
+                  <div class="opt-values">
+                    {#each option.values as value (value.label)}
+                      <button
+                        type="button"
+                        class="opt-btn"
+                        class:is-swatch={!!value.hex}
+                        aria-pressed={selections[option.name] === value.label}
+                        aria-label={value.hex ? `${option.name} ${value.label}` : undefined}
+                        title={value.label}
+                        style={value.hex ? `--swatch:${value.hex}` : undefined}
+                        onclick={() => choose(option.name, value.label)}
+                      >
+                        {#if !value.hex}{value.label}{/if}
+                      </button>
+                    {/each}
+                  </div>
+                </fieldset>
               {/each}
+              <p class="muted small">Opciones opcionales: las confirmamos contigo por WhatsApp.</p>
             </div>
-          </fieldset>
-        {/each}
+          {/if}
+        </div>
 
-        {#if product.specs?.length}
-          <dl class="specs">
-            {#each product.specs as spec}
-              <div><dt>{spec.label}</dt><dd>{spec.value}</dd></div>
-            {/each}
-          </dl>
-        {/if}
-
-        <button type="button" class="btn btn--block pm-add" disabled={!product.inStock} onclick={add}>
-          {product.inStock ? `Añadir a la bolsa · ${formatPrice(product.price, money)}` : 'Agotado'}
-        </button>
-        {#if (product.options?.length ?? 0) > 0}
-          <p class="muted small">Las opciones son opcionales: las confirmamos contigo por WhatsApp.</p>
-        {/if}
-        <a class="link-arrow pm-more" href={urls.product(product.slug)}>Ver detalles completos <Icon name="arrow" size={16} /></a>
+        <div class="pm-foot">
+          <button type="button" class="btn btn--block pm-add" disabled={!product.inStock} onclick={add}>
+            {product.inStock ? `Añadir a la bolsa · ${formatPrice(product.price, money)}` : 'Agotado'}
+          </button>
+          <a class="pm-more-link" href={urls.product(product.slug)}>
+            Ver ficha completa y especificaciones <Icon name="arrow" size={16} />
+          </a>
+        </div>
       </div>
     </div>
   {/if}

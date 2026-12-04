@@ -1,5 +1,6 @@
 ---
 import Base from '../../../layouts/Base.astro';
+import Icon from '../../../components/Icon.svelte';
 import ProductGallery from '../../../components/ProductGallery.svelte';
 import ProductBuy from '../../../components/ProductBuy.svelte';
 import ProductGrid from '../../../components/ProductGrid.svelte';
@@ -9,6 +10,8 @@ import { notFoundResponse, siteOrigin } from '../../../lib/http.ts';
 import { categoryTrail, findProductBySlug, productSeo, relatedProducts } from '../../../lib/seo.ts';
 import { formatPrice, formatSecondary } from '../../../lib/format.ts';
 import { categorySlug, isOnSale } from '../../../lib/filters.ts';
+import { discountPercent, parseDescriptionSections, uniqueGallery } from '../../../lib/product-presentation.ts';
+import { libSvg } from '../../../lib/svg.ts';
 import { buildWhatsAppUrl } from '../../../lib/whatsapp.ts';
 
 const store = await getStorefront(Astro.params.tenant);
@@ -24,17 +27,21 @@ if (found.redirect) return Astro.redirect(urls.product(found.product.slug), 301)
 const { product } = found;
 
 const trail = categoryTrail(categories, product.categoryId);
+const categoryName = trail[trail.length - 1]?.name;
 const crumbs = [
   { name: 'Inicio', path: urls.home() },
   ...trail.map((c) => ({ name: c.name, path: urls.category(categorySlug(c)) })),
   { name: product.name, path: urls.product(product.slug) },
 ];
-const seo = productSeo({ config, urls, origin, product, crumbs, categoryName: trail[trail.length - 1]?.name });
+const seo = productSeo({ config, urls, origin, product, crumbs, categoryName });
 const related = relatedProducts(products, product, categories, 4);
-const gallery = product.gallery.length ? product.gallery : [product.image];
+const gallery = uniqueGallery(product.gallery, product.image);
 const onSale = isOnSale(product);
+const discount = discountPercent(product);
 const secondary = formatSecondary(product.price, config.money);
-const paragraphs = (product.description ?? '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+const desc = parseDescriptionSections(product.description);
+const hasDescription = desc.paragraphs.length > 0 || desc.highlights.length > 0;
+const assurances = config.highlights.slice(0, 3);
 const consultUrl = buildWhatsAppUrl(
   config.checkout.phone,
   `Hola, ${config.name}. Quisiera consultar por «${product.name}»: ${urls.absolute(urls.product(product.slug), origin)}`,
@@ -42,9 +49,9 @@ const consultUrl = buildWhatsAppUrl(
 ---
 
 <Base store={store} seo={seo}>
-  <section class="section section--tight">
-    <div class="container">
-      <nav class="crumbs" aria-label="Ruta">
+  <section class="pdp-section">
+    <div class="container pdp-crumbs-wrap">
+      <nav class="crumbs pdp-crumbs" aria-label="Ruta">
         {
           crumbs.map((c, i) =>
             i < crumbs.length - 1 ? (
@@ -57,44 +64,112 @@ const consultUrl = buildWhatsAppUrl(
           )
         }
       </nav>
+    </div>
 
+    <div class="container pdp-wrap">
       <article class="pdp">
-        <ProductGallery client:load images={gallery} name={product.name} />
+        <ProductGallery
+          client:load
+          images={gallery}
+          name={product.name}
+          badge={product.badge}
+          discount={discount}
+          inStock={product.inStock}
+        />
 
         <div class="pdp-info">
-          {product.badge && <p class="kicker">{product.badge}</p>}
-          <h1 class="pdp-title">{product.name}</h1>
-          {product.subtitle && <p class="muted lead">{product.subtitle}</p>}
-          <p class="card-price pdp-price">
-            <span class="price-now">{formatPrice(product.price, config.money)}</span>
-            {
-              onSale && product.compareAtPrice && (
-                <s class="price-old"><span class="sr-only">Antes </span>{formatPrice(product.compareAtPrice, config.money)}</s>
-              )
-            }
-            {secondary && <span class="price-alt">{secondary}</span>}
-          </p>
+          <header class="pdp-head">
+            <div class="pdp-eyebrow">
+              {(product.badge || categoryName) && (
+                <span class="kicker pdp-kicker">{product.badge || categoryName}</span>
+              )}
+              <span class:list={['pdp-stock', { 'is-out': !product.inStock }]}>
+                <i aria-hidden="true"></i>{product.inStock ? 'Disponible' : 'Agotado'}
+              </span>
+            </div>
+
+            <h1 class="pdp-title">{product.name}</h1>
+            {product.subtitle && <p class="pdp-subtitle">{product.subtitle}</p>}
+
+            <p class="card-price pdp-price">
+              <span class="price-now">{formatPrice(product.price, config.money)}</span>
+              {
+                onSale && product.compareAtPrice && (
+                  <s class="price-old"><span class="sr-only">Antes </span>{formatPrice(product.compareAtPrice, config.money)}</s>
+                )
+              }
+              {discount && <span class="pdp-save">Ahorras {discount}%</span>}
+              {secondary && <span class="price-alt">{secondary}</span>}
+            </p>
+          </header>
 
           <ProductBuy client:load product={product} money={config.money} consultUrl={consultUrl} />
 
           {
-            paragraphs.length > 0 && (
-              <div class="pdp-desc">
-                <h2 class="pdp-h2">Descripción</h2>
-                {paragraphs.map((p) => <p>{p}</p>)}
-              </div>
+            assurances.length > 0 && (
+              <ul class="pdp-assurances" aria-label="Garantías y entrega">
+                {
+                  assurances.map((item) => (
+                    <li class="pdp-assurance">
+                      <span class="pdp-assurance-icon" aria-hidden="true">
+                        <Icon
+                          name={item.icon.startsWith('lib:') ? 'grid' : item.icon}
+                          svg={libSvg(item.icon, store.icons)}
+                          size={16}
+                        />
+                      </span>
+                      <div class="pdp-assurance-text">
+                        <strong>{item.title}</strong>
+                        {item.text && <span>{item.text}</span>}
+                      </div>
+                    </li>
+                  ))
+                }
+              </ul>
             )
           }
+
+          {
+            hasDescription && (
+              <section class="pdp-block" aria-labelledby="pdp-desc-title">
+                <h2 id="pdp-desc-title" class="pdp-h2">Sobre este producto</h2>
+                {
+                  desc.paragraphs.length > 0 && (
+                    <div class="pdp-prose">
+                      {desc.paragraphs.map((p) => <p>{p}</p>)}
+                    </div>
+                  )
+                }
+                {
+                  desc.highlights.length > 0 && (
+                    <ul class="pdp-benefits">
+                      {
+                        desc.highlights.map((item) => (
+                          <li>
+                            <span class="pdp-benefit-check" aria-hidden="true">
+                              <Icon name="check" size={14} />
+                            </span>
+                            <span>{item}</span>
+                          </li>
+                        ))
+                      }
+                    </ul>
+                  )
+                }
+              </section>
+            )
+          }
+
           {
             product.specs && product.specs.length > 0 && (
-              <div>
-                <h2 class="pdp-h2">Características</h2>
-                <dl class="specs">
+              <section class="pdp-block" aria-labelledby="pdp-specs-title">
+                <h2 id="pdp-specs-title" class="pdp-h2">Especificaciones</h2>
+                <dl class="pdp-specs-card">
                   {product.specs.map((s) => (
                     <div><dt>{s.label}</dt><dd>{s.value}</dd></div>
                   ))}
                 </dl>
-              </div>
+              </section>
             )
           }
         </div>
@@ -105,7 +180,7 @@ const consultUrl = buildWhatsAppUrl(
   {
     related.length > 0 && (
       <section class="section" aria-labelledby="related-title">
-        <div class="container">
+        <div class="container container--tight">
           <h2 id="related-title" class="section-title">También te puede gustar</h2>
           <ProductGrid client:visible products={related} money={config.money} base={urls.base} />
         </div>

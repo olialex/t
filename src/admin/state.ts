@@ -39,6 +39,8 @@ export const categories = writable<Category[]>([]);
 export const collections = writable<Collection[]>([]);
 /** Biblioteca de iconos SVG de la plataforma (para los selectores de icono). */
 export const iconLibrary = writable<LibraryIcon[]>([]);
+/** Biblioteca de fuentes de la plataforma (cargadas por Superadmin). */
+export const fontLibrary = writable<import('../types.ts').PlatformFont[]>([]);
 export const connection = writable<Connection>('connecting');
 export const booting = writable(true);
 /** Pedidos que llegaron mientras el panel estaba abierto y aún no se han visto. */
@@ -156,6 +158,7 @@ export async function logout() {
   categories.set([]);
   collections.set([]);
   iconLibrary.set([]);
+  fontLibrary.set([]);
   held.set([]);
   unseenOrders.set(0);
   connection.set('connecting');
@@ -164,11 +167,13 @@ export async function logout() {
 
 export async function loadAll() {
   const r = get(repo)!;
-  const [t, c, p, o, cats, cols, icons] = await Promise.all([
+  const [t, c, p, o, cats, cols, icons, fonts] = await Promise.all([
     r.getTenant(), r.getConfig(), r.listProducts(), r.listOrders(), r.listCategories(), r.listCollections(),
     r.listIcons().catch(() => [] as LibraryIcon[]), // los iconos son un extra: si fallan, el panel abre igual
+    r.listFonts().catch(() => [] as import('../types.ts').PlatformFont[]),
   ]);
   iconLibrary.set(icons);
+  fontLibrary.set(fonts);
   tenant.set(t);
   configBase.set(c);
   productsBase.set(p);

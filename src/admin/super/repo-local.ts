@@ -2,6 +2,8 @@ import { RepoError } from '../repo.ts';
 import { applyTenantPatch, validateNewTenant, type AuditAction, type AuditEntry, type NewTenantInput, type TenantPatch, type TenantRow } from '../../lib/super.ts';
 import type { LibraryIcon } from '../../lib/svg.ts';
 import type { CreatedTenant, OwnerCredentials, SuperRepo, SuperSession, TenantSaved } from './types.ts';
+import type { PlatformFont } from '../../types.ts';
+import { PLATFORM_FONTS_STORAGE_KEY, SEED_PLATFORM_FONTS, sanitizePlatformFont } from '../../lib/fonts.ts';
 
 /**
  * SUPERADMIN DEMO (localStorage). Funciona sin Supabase y se usa en las pruebas.
@@ -178,6 +180,51 @@ export function createSuperLocalRepo(opts: SuperLocalOptions): SuperRepo {
       need();
       state.icons = (state.icons ?? []).filter((x) => x.slug !== slug);
       save();
+    },
+    async listFonts() {
+      await wait();
+      need();
+      try {
+        const raw = opts.storage.getItem(PLATFORM_FONTS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            return parsed.map(sanitizePlatformFont).filter((f): f is PlatformFont => f !== null);
+          }
+        }
+      } catch {
+        /* fallback a las fuentes curadas */
+      }
+      const seeded = clone(SEED_PLATFORM_FONTS);
+      opts.storage.setItem(PLATFORM_FONTS_STORAGE_KEY, JSON.stringify(seeded));
+      return seeded;
+    },
+    async saveFont(font: PlatformFont, file?: { bytes: Uint8Array; mime: string; fileName: string }) {
+      await wait();
+      need();
+      let next = clone(font);
+      if (file) {
+        let binary = '';
+        for (const b of file.bytes) binary += String.fromCharCode(b);
+        next.url = `data:${file.mime};base64,${btoa(binary)}`;
+        next.source = 'file';
+      }
+      next.createdAt ??= stamp();
+      const clean = sanitizePlatformFont(next);
+      if (!clean) throw new RepoError('La fuente no es válida.', 'validation');
+      const list = await this.listFonts();
+      const idx = list.findIndex((x) => x.id === clean.id);
+      if (idx >= 0) list[idx] = clean;
+      else list.push(clean);
+      list.sort((a, b) => a.name.localeCompare(b.name));
+      opts.storage.setItem(PLATFORM_FONTS_STORAGE_KEY, JSON.stringify(list));
+      return clone(clean);
+    },
+    async deleteFont(id: string) {
+      await wait();
+      need();
+      const list = (await this.listFonts()).filter((x) => x.id !== id);
+      opts.storage.setItem(PLATFORM_FONTS_STORAGE_KEY, JSON.stringify(list));
     },
     async listAudit(limit = 50) {
       await wait();

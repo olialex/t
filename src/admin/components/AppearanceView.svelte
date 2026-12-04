@@ -4,8 +4,12 @@
   import type { SectionKey, StoreConfig } from '../../types.ts';
   import { PREVIEW_SOURCE } from '../../lib/preview-bridge.ts';
   import { can, sanitizeConfig } from '../../lib/plans.ts';
-  import { CARD_STYLES, accessibleAccent, cardStyleOf } from '../../lib/theme.ts';
-  import { config, iconLibrary, saveConfig, session, tenant } from '../state.ts';
+  import {
+    BG_TONES, CARD_STYLES, THEME_PRESETS, accessibleAccent, cardStyleOf, cleanHex, normalizeBgTone,
+    normalizePreset, paletteFor,
+  } from '../../lib/theme.ts';
+  import { SYSTEM_FONT_OPTIONS } from '../../lib/fonts.ts';
+  import { config, fontLibrary, iconLibrary, saveConfig, session, tenant } from '../state.ts';
   import Icon from '../../components/Icon.svelte';
   import ImageUploader from './ImageUploader.svelte';
   import SectionSettings from './SectionSettings.svelte';
@@ -42,10 +46,20 @@
   let raf = 0;
   function post() {
     if (!ready || !frame?.contentWindow) return;
-    frame.contentWindow.postMessage({ source: PREVIEW_SOURCE, type: 'config', config: clone(effective), icons: Object.fromEntries($iconLibrary.map((i) => [i.slug, i.svg])) }, location.origin);
+    frame.contentWindow.postMessage(
+      {
+        source: PREVIEW_SOURCE,
+        type: 'config',
+        config: clone(effective),
+        icons: Object.fromEntries($iconLibrary.map((i) => [i.slug, i.svg])),
+        fonts: clone($fontLibrary),
+      },
+      location.origin,
+    );
   }
   $effect(() => {
     void stableJson(effective); // dependencia profunda
+    void $fontLibrary;
     void ready;
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(post);
@@ -70,6 +84,15 @@
   const SWATCHES = ['#4F46E5', '#0F766E', '#B45309', '#BE123C', '#1D4ED8', '#15803D', '#7C3AED', '#18181B'];
   const accessible = $derived(accessibleAccent(draft.theme.accent));
   const adjusted = $derived(accessible.toLowerCase() !== draft.theme.accent.toLowerCase());
+  const activePreset = $derived(normalizePreset(draft.theme.preset));
+  const activeTone = $derived(normalizeBgTone(draft.theme.bgTone));
+  const toneOptions = $derived(BG_TONES[activePreset]);
+  const currentPalette = $derived(paletteFor(activePreset, activeTone));
+  const fallbackFontId = $derived(
+    draft.theme.font === 'serif' ? 'system-serif' : draft.theme.font === 'rounded' ? 'system-rounded' : 'system-sans',
+  );
+  const headingFontValue = $derived(draft.theme.headingFont ?? fallbackFontId);
+  const bodyFontValue = $derived(draft.theme.bodyFont ?? fallbackFontId);
   const SECTION_LABEL: Record<SectionKey, string> = {
     hero: 'Portada', banner: 'Banner promocional', categories: 'Categorías', collections: 'Colecciones',
     catalog: 'Catálogo de productos', highlights: 'Ventajas', testimonials: 'Opiniones', about: 'Sobre nosotros',
@@ -139,12 +162,144 @@
       <summary><span>Diseño general</span>{#if !premium}<span class="chip accent">★ Premium</span>{/if}</summary>
       <div class="acc-body">
         <fieldset disabled={!premium} style="border:0;padding:0;margin:0;min-width:0">
-          <div class="cols2">
-            <div class="field"><label for="t-pre">Estilo</label>
-              <select id="t-pre" bind:value={draft.theme.preset}><option value="minimal">Minimalista claro</option><option value="warm">Cálido</option><option value="night">Oscuro</option></select></div>
-            <div class="field"><label for="t-font">Tipografía</label>
-              <select id="t-font" bind:value={draft.theme.font}><option value="sans">Moderna (sans)</option><option value="serif">Elegante (serif)</option><option value="rounded">Amigable</option></select></div>
+          <div class="field">
+            <span class="label" id="l-preset">Estilo</span>
+            <div class="pill-tabs" role="group" aria-labelledby="l-preset">
+              {#each THEME_PRESETS as p (p.id)}
+                <button
+                  type="button"
+                  class="pill"
+                  aria-pressed={activePreset === p.id}
+                  onclick={() => {
+                    draft.theme.preset = p.id;
+                    draft.theme.bgTone = normalizeBgTone(draft.theme.bgTone);
+                  }}
+                >
+                  {p.label}
+                </button>
+              {/each}
+            </div>
           </div>
+
+          <div class="field">
+            <span class="label" id="l-bgtone">Fondo ({activePreset === 'dark' ? 'negro a gris oscuro' : 'blanco a gris claro'})</span>
+            <div class="tone-grid" role="group" aria-labelledby="l-bgtone">
+              {#each toneOptions as tone (tone.id)}
+                <button
+                  type="button"
+                  class="tone-card"
+                  aria-pressed={activeTone === tone.id}
+                  onclick={() => (draft.theme.bgTone = tone.id)}
+                >
+                  <span class="tone-swatch" style:background={tone.bg} style:border-color={tone.line}>
+                    <span class="tone-chip" style:background={tone.surface}></span>
+                  </span>
+                  <span>{tone.label}</span>
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <div class="field">
+            <span class="label">Colores de la página</span>
+            <div class="color-grid">
+              <div class="color-row">
+                <label for="t-sec">Color secundario</label>
+                <div class="row" style="gap:6px">
+                  <input
+                    id="t-sec"
+                    type="color"
+                    value={cleanHex(draft.theme.secondaryColor) ?? cleanHex(draft.theme.accent) ?? '#2F6F5E'}
+                    oninput={(e) => (draft.theme.secondaryColor = e.currentTarget.value.toUpperCase())}
+                  />
+                  {#if cleanHex(draft.theme.secondaryColor)}
+                    <button type="button" class="btn ghost sm" onclick={() => { delete draft.theme.secondaryColor; }}>Auto</button>
+                  {:else}
+                    <span class="hint">Auto</span>
+                  {/if}
+                </div>
+              </div>
+              <div class="color-row">
+                <label for="t-head">Color de títulos</label>
+                <div class="row" style="gap:6px">
+                  <input
+                    id="t-head"
+                    type="color"
+                    value={cleanHex(draft.theme.headingColor) ?? currentPalette.text}
+                    oninput={(e) => (draft.theme.headingColor = e.currentTarget.value.toUpperCase())}
+                  />
+                  {#if cleanHex(draft.theme.headingColor)}
+                    <button type="button" class="btn ghost sm" onclick={() => { delete draft.theme.headingColor; }}>Auto</button>
+                  {:else}
+                    <span class="hint">Auto</span>
+                  {/if}
+                </div>
+              </div>
+              <div class="color-row">
+                <label for="t-hdr">Barra superior</label>
+                <div class="row" style="gap:6px">
+                  <input
+                    id="t-hdr"
+                    type="color"
+                    value={cleanHex(draft.theme.headerBg) ?? currentPalette.bg}
+                    oninput={(e) => (draft.theme.headerBg = e.currentTarget.value.toUpperCase())}
+                  />
+                  {#if cleanHex(draft.theme.headerBg)}
+                    <button type="button" class="btn ghost sm" onclick={() => { delete draft.theme.headerBg; }}>Fondo</button>
+                  {:else}
+                    <span class="hint">Fondo</span>
+                  {/if}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="cols2">
+            <div class="field">
+              <label for="t-hfont">Fuente para títulos</label>
+              <select
+                id="t-hfont"
+                value={headingFontValue}
+                onchange={(e) => (draft.theme.headingFont = e.currentTarget.value)}
+              >
+                <optgroup label="Sistema">
+                  {#each SYSTEM_FONT_OPTIONS as opt (opt.id)}
+                    <option value={opt.id}>{opt.label}</option>
+                  {/each}
+                </optgroup>
+                {#if $fontLibrary.length}
+                  <optgroup label="Fuentes de la plataforma">
+                    {#each $fontLibrary as f (f.id)}
+                      <option value={f.id}>{f.name}</option>
+                    {/each}
+                  </optgroup>
+                {/if}
+              </select>
+            </div>
+            <div class="field">
+              <label for="t-bfont">Fuente para texto normal</label>
+              <select
+                id="t-bfont"
+                value={bodyFontValue}
+                onchange={(e) => (draft.theme.bodyFont = e.currentTarget.value)}
+              >
+                <optgroup label="Sistema">
+                  {#each SYSTEM_FONT_OPTIONS as opt (opt.id)}
+                    <option value={opt.id}>{opt.label}</option>
+                  {/each}
+                </optgroup>
+                {#if $fontLibrary.length}
+                  <optgroup label="Fuentes de la plataforma">
+                    {#each $fontLibrary as f (f.id)}
+                      <option value={f.id}>{f.name}</option>
+                    {/each}
+                  </optgroup>
+                {/if}
+              </select>
+            </div>
+          </div>
+          <p class="hint" style="margin:-6px 0 14px">Máximo 2 fuentes por página (una para títulos y otra para texto normal). El catálogo se carga en Superadmin.</p>
+
           <div class="cols2">
             <div class="field"><label for="t-rad">Esquinas: {draft.theme.radius}px</label><input id="t-rad" type="range" min="0" max="28" bind:value={draft.theme.radius} /></div>
             <div class="field"><label for="t-ratio">Fotos de productos</label>

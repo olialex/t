@@ -38,4 +38,11 @@ export interface SuperRepo {
   listIcons(): Promise<LibraryIcon[]>;
   saveIcon(icon: LibraryIcon): Promise<LibraryIcon>;
   deleteIcon(slug: string): Promise<void>;
+  /** Biblioteca de fuentes de la plataforma: solo el super admin carga y borra. */
+  listFonts(): Promise<import('../../types.ts').PlatformFont[]>;
+  saveFont(
+    font: import('../../types.ts').PlatformFont,
+    file?: { bytes: Uint8Array; mime: string; fileName: string },
+  ): Promise<import('../../types.ts').PlatformFont>;
+  deleteFont(id: string): Promise<void>;
 }

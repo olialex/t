@@ -252,22 +252,36 @@ export const panelPlan = (dbPlan: unknown): 'basic' | 'premium' => (dbPlan === '
 
 // ---------- Configuración de la tienda ----------
 
-const PRESETS = ['minimal', 'warm', 'night'];
 const FONTS = ['sans', 'serif', 'rounded'];
 const RATIOS = ['1 / 1', '4 / 5'];
-const STYLES = ['classic', 'boxed', 'overlay'];
+const BG_TONES = ['pure', 'soft', 'gray'];
 
-/** Acepta solo valores válidos; lo demás cae al valor por defecto (por si en la base hay datos de una versión vieja). */
+/** Acepta solo valores válidos; valores de versiones anteriores ('minimal', 'warm', 'night', 'overlay') se adaptan sin romper nada. */
 export function sanitizeTheme(raw: unknown, fallback: ThemeConfig): ThemeConfig {
   const t: Row = isObj(raw) ? raw : {};
   const out: ThemeConfig = { ...fallback };
-  if (PRESETS.includes(t.preset)) out.preset = t.preset;
+  if (t.preset === 'dark' || t.preset === 'night') out.preset = 'dark';
+  else if (t.preset === 'light' || t.preset === 'minimal' || t.preset === 'warm') out.preset = 'light';
+
+  if (typeof t.bgTone === 'string' && BG_TONES.includes(t.bgTone)) out.bgTone = t.bgTone as ThemeConfig['bgTone'];
+  else if (t.preset === 'warm' && t.bgTone === undefined) out.bgTone = 'soft';
+
   if (typeof t.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(t.accent)) out.accent = t.accent;
+  if (typeof t.secondaryColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(t.secondaryColor)) out.secondaryColor = t.secondaryColor;
+  else if (t.secondaryColor === '' || t.secondaryColor === null) delete out.secondaryColor;
+  if (typeof t.headingColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(t.headingColor)) out.headingColor = t.headingColor;
+  else if (t.headingColor === '' || t.headingColor === null) delete out.headingColor;
+  if (typeof t.headerBg === 'string' && /^#[0-9a-fA-F]{6}$/.test(t.headerBg)) out.headerBg = t.headerBg;
+  else if (t.headerBg === '' || t.headerBg === null) delete out.headerBg;
+
   if (typeof t.radius === 'number' && t.radius >= 0 && t.radius <= 28) out.radius = t.radius;
   if (FONTS.includes(t.font)) out.font = t.font;
+  if (typeof t.headingFont === 'string' && /^[a-z0-9-]{2,60}$/.test(t.headingFont)) out.headingFont = t.headingFont;
+  if (typeof t.bodyFont === 'string' && /^[a-z0-9-]{2,60}$/.test(t.bodyFont)) out.bodyFont = t.bodyFont;
   if (typeof t.googleFont === 'string' && t.googleFont.length <= 60) out.googleFont = t.googleFont;
   if (RATIOS.includes(t.cardRatio)) out.cardRatio = t.cardRatio;
-  if (STYLES.includes(t.cardStyle)) out.cardStyle = t.cardStyle;
+  if (t.cardStyle === 'boxed') out.cardStyle = 'boxed';
+  else if (t.cardStyle === 'classic' || t.cardStyle === 'overlay') out.cardStyle = 'classic';
   return out;
 }
 

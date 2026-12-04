@@ -1,5 +1,6 @@
 ---
 import Base from '../../../layouts/Base.astro';
+import PageHero from '../../../components/PageHero.astro';
 import ProductGrid from '../../../components/ProductGrid.svelte';
 import CollectionDiscovery from '../../../components/CollectionDiscovery.svelte';
 import { getStorefront } from '../../../lib/data/index.ts';
@@ -8,6 +9,7 @@ import { buildRecommendedFeed } from '../../../lib/collection-discovery.ts';
 import { makeUrls, storeBase } from '../../../lib/urls.ts';
 import { notFoundResponse, siteOrigin } from '../../../lib/http.ts';
 import { breadcrumbJsonLd, itemListJsonLd, pageSeo, titleWith } from '../../../lib/seo.ts';
+import { plural } from '../../../lib/format.ts';
 
 const store = await getStorefront(Astro.params.tenant);
 if (!store) return notFoundResponse('Esta tienda no existe.');
@@ -37,30 +39,39 @@ const seo = pageSeo({
     itemListJsonLd(items, urls, origin),
   ],
 });
+
+const heroKicker = collection.kicker
+  ? (season ? `${collection.kicker} · ${season}` : collection.kicker)
+  : (season || 'Colección');
 ---
 
 <Base store={store} seo={seo}>
-  <section class="section page-head">
-    <div class="container container--tight">
-      <nav class="crumbs" aria-label="Ruta">
-        <a href={urls.home()}>Inicio</a> <span aria-hidden="true">/</span>
-        <a href={urls.collections()}>Colecciones</a> <span aria-hidden="true">/</span>
-        <span aria-current="page">{collection.title}</span>
-      </nav>
-      {collection.kicker && <p class="kicker">{collection.kicker}{season && ` · ${season}`}</p>}
-      <h1 class="section-title section-title--xl">{collection.title}</h1>
-      {collection.subtitle && <p class="muted lead page-lead">{collection.subtitle}</p>}
-      <ul class="pill-row" aria-label="Cambiar de colección">
-        {
-          all.map((c) => (
-            <li>
-              <a class="pill" href={urls.collection(c.slug)} aria-current={c.id === collection.id ? 'page' : undefined}>{c.title}</a>
-            </li>
-          ))
-        }
-      </ul>
-    </div>
-  </section>
+  <PageHero
+    crumbs={[
+      { label: 'Inicio', href: urls.home() },
+      { label: 'Colecciones', href: urls.collections() },
+      { label: collection.title },
+    ]}
+    kicker={heroKicker}
+    meta={plural(items.length, 'producto', 'productos')}
+    title={collection.title}
+    titleId="collection-title"
+    subtitle={collection.subtitle}
+  >
+    {
+      all.length > 1 && (
+        <ul class="pill-row" aria-label="Cambiar de colección">
+          {
+            all.map((c) => (
+              <li>
+                <a class="pill" href={urls.collection(c.slug)} aria-current={c.id === collection.id ? 'page' : undefined}>{c.title}</a>
+              </li>
+            ))
+          }
+        </ul>
+      )
+    }
+  </PageHero>
 
   <section class="section section--tight">
     <div class="container container--tight">

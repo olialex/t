@@ -49,7 +49,7 @@ export const PLAN_FEATURES: Record<Plan, string[]> = {
   ],
   premium: [
     'Todo lo del plan básico',
-    'Personalización detallada (tema, tipografía, 3 diseños de cards, orden de secciones)',
+    'Personalización detallada (modo claro/oscuro, fondos, colores, 2 fuentes por página y 2 diseños de cards)',
     'Elegir qué colecciones mostrar en el inicio según la temporada',
     'Asistente de IA para tus clientes',
   ],

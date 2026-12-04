@@ -81,7 +81,17 @@ export function demoStorefront(slug = 'demo'): Storefront {
       name: 'Tienda Demo',
       tagline: 'Catálogo de ejemplo',
       lang: 'es',
-      theme: { preset: 'minimal', accent: '#2F6F5E', radius: 14, font: 'sans', cardRatio: '4 / 5', cardStyle: 'classic' },
+      theme: {
+        preset: 'light',
+        bgTone: 'pure',
+        accent: '#2F6F5E',
+        radius: 14,
+        font: 'sans',
+        headingFont: 'plus-jakarta-sans',
+        bodyFont: 'inter',
+        cardRatio: '4 / 5',
+        cardStyle: 'classic',
+      },
       money: { locale: 'es-VE', symbol: '$', currency: 'USD', secondary: { symbol: 'Bs', rate: 36.5 } },
       checkout: {
         phone: '584141234567',
@@ -127,6 +137,7 @@ export function demoStorefront(slug = 'demo'): Storefront {
         avatar: img('avatar', 'Retrato del dueño de la tienda'),
         gallery: [img('about-1', 'Nuestro local'), img('about-2', 'Preparando pedidos'), img('about-3', 'Productos en exhibición')],
         cta: { label: 'Escríbenos por WhatsApp', href: '#' },
+        secondaryCta: { label: 'Conócenos más', href: '/nosotros' },
       },
       highlights: [
         { icon: 'chat', title: 'Pide por WhatsApp', text: 'Armas tu bolsa y el pedido llega directo a nuestro chat.' },

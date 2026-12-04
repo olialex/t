@@ -112,3 +112,85 @@ export function safeCssBgUrl(raw: unknown): string | null {
   if (!allowed || /^\/\//.test(s)) return null;
   return s.replace(/"/g, '%22').replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29');
 }
+
+export function isExternalHref(href: unknown): boolean {
+  if (typeof href !== 'string') return false;
+  return /^https?:\/\//i.test(href.trim());
+}
+
+/** Valida y normaliza una URL externa pegada por el comerciante (bloquea esquemas peligrosos). */
+export function normalizeExternalHref(raw: unknown): { ok: true; href: string } | { ok: false; error: string } {
+  if (typeof raw !== 'string') return { ok: false, error: 'Escribe una URL válida.' };
+  const trimmed = raw.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  if (!trimmed) return { ok: false, error: 'Pega una URL externa (ej. https://ejemplo.com).' };
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https?:/i.test(trimmed)) {
+    return { ok: false, error: 'Solo se permiten enlaces que empiecen por https:// o http://.' };
+  }
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return { ok: false, error: 'Solo se permiten enlaces http:// o https://.' };
+    }
+    if (!parsed.hostname || (!parsed.hostname.includes('.') && parsed.hostname !== 'localhost')) {
+      return { ok: false, error: 'La dirección web no parece válida (ej. https://ejemplo.com).' };
+    }
+    return { ok: true, href: parsed.toString() };
+  } catch {
+    return { ok: false, error: 'La dirección web no parece válida (ej. https://ejemplo.com).' };
+  }
+}
+
+export interface InternalDestination {
+  value: string;
+  label: string;
+  group: 'Páginas' | 'Secciones del inicio' | 'Categorías' | 'Colecciones';
+}
+
+export function buildInternalDestinations(
+  categories: { id: string; slug?: string; name: string; parentId: string | null }[],
+  collections: { id: string; slug: string; title: string }[],
+  options?: { includeWhatsApp?: boolean },
+): InternalDestination[] {
+  const list: InternalDestination[] = [
+    ...(options?.includeWhatsApp ? [{ value: '#', label: 'Chat directo de WhatsApp', group: 'Páginas' as const }] : []),
+    { value: '/catalogo', label: 'Catálogo completo', group: 'Páginas' },
+    { value: '/colecciones', label: 'Todas las colecciones', group: 'Páginas' },
+    { value: '/colecciones/novedades', label: 'Colección: Novedades', group: 'Páginas' },
+    { value: '/colecciones/ofertas', label: 'Colección: Ofertas', group: 'Páginas' },
+    { value: '/nosotros', label: 'Página: Sobre nosotros', group: 'Páginas' },
+    { value: '/', label: 'Inicio de la tienda', group: 'Páginas' },
+    { value: '#catalogo', label: 'Bajar a: Catálogo', group: 'Secciones del inicio' },
+    { value: '#colecciones', label: 'Bajar a: Colecciones', group: 'Secciones del inicio' },
+    { value: '#nosotros', label: 'Bajar a: Sobre nosotros', group: 'Secciones del inicio' },
+  ];
+
+  const seen = new Set(list.map((d) => d.value));
+  const parents = categories.filter((c) => !c.parentId);
+  for (const p of parents) {
+    const slug = p.slug || p.id;
+    const val = `/catalogo/${slug}`;
+    if (!seen.has(val)) {
+      seen.add(val);
+      list.push({ value: val, label: `Categoría: ${p.name}`, group: 'Categorías' });
+    }
+    for (const child of categories.filter((c) => c.parentId === p.id)) {
+      const cSlug = child.slug || child.id;
+      const cVal = `/catalogo/${cSlug}`;
+      if (!seen.has(cVal)) {
+        seen.add(cVal);
+        list.push({ value: cVal, label: `Subcategoría: ${p.name} › ${child.name}`, group: 'Categorías' });
+      }
+    }
+  }
+
+  for (const col of collections) {
+    const val = `/colecciones/${col.slug || col.id}`;
+    if (!seen.has(val)) {
+      seen.add(val);
+      list.push({ value: val, label: `Colección: ${col.title}`, group: 'Colecciones' });
+    }
+  }
+
+  return list;
+}

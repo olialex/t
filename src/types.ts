@@ -99,10 +99,24 @@ export interface Collection {
 
 // ---------- Configuración visual y de contenido ----------
 
-export type ThemePreset = 'minimal' | 'warm' | 'night';
-/** Los 3 diseños de card: clásica (foto y texto debajo), tarjeta (con borde y botón redondo), editorial (texto sobre la foto). */
-export type CardStyle = 'classic' | 'boxed' | 'overlay';
+export type ThemePreset = 'light' | 'dark';
+export type BgTone = 'pure' | 'soft' | 'gray';
+/** Los 2 diseños de card: clásica (limpia con botón completo) y cards (enmarcada con botón circular). */
+export type CardStyle = 'classic' | 'boxed';
 export type FontKind = 'sans' | 'serif' | 'rounded';
+export type FontCategory = 'sans' | 'serif' | 'display' | 'mono';
+
+export interface PlatformFont {
+  id: string;
+  name: string;
+  family: string;
+  category: FontCategory;
+  source: 'google' | 'file';
+  url: string;
+  format?: 'woff2' | 'woff' | 'truetype' | 'opentype';
+  createdAt?: string;
+}
+
 export type SectionKey =
   | 'hero'
   | 'banner'
@@ -115,12 +129,24 @@ export type SectionKey =
 
 export interface ThemeConfig {
   preset: ThemePreset;
-  /** Color de acento en hexadecimal (#RRGGBB). */
+  /** 3 opciones de fondo por estilo: pure (blanco/negro), soft (intermedio), gray (gris). */
+  bgTone?: BgTone;
+  /** Color principal de marca en hexadecimal (#RRGGBB). */
   accent: string;
+  /** Color secundario de marca en hexadecimal (#RRGGBB, opcional). */
+  secondaryColor?: string;
+  /** Color personalizado para títulos en hexadecimal (#RRGGBB, opcional). */
+  headingColor?: string;
+  /** Color de fondo personalizado para el encabezado (#RRGGBB, opcional). */
+  headerBg?: string;
   /** Redondeo de esquinas en px (0 a 28). */
   radius: number;
   font: FontKind;
-  /** Nombre de una fuente de Google Fonts (opcional). Ej: "Plus Jakarta Sans". */
+  /** ID de la fuente elegida para títulos (máximo 2 fuentes por página). */
+  headingFont?: string;
+  /** ID de la fuente elegida para texto normal. */
+  bodyFont?: string;
+  /** Nombre de una fuente de Google Fonts (legado/opcional). */
   googleFont?: string;
   /** Proporción de las imágenes de las cards. */
   cardRatio: '1 / 1' | '4 / 5';
@@ -151,6 +177,7 @@ export interface AboutConfig {
   avatar?: Img;
   gallery: Img[];
   cta?: Cta;
+  secondaryCta?: Cta;
   /** Redes sociales: se muestran en la sección y en la página «Nosotros». Sin límite práctico. */
   socials?: SocialLink[];
 }
@@ -279,6 +306,8 @@ export interface Storefront {
   products: Product[];
   /** Biblioteca de iconos SVG de la plataforma (slug → SVG limpio). Solo se carga si se usa algún `lib:`. */
   icons?: Record<string, string>;
+  /** Fuentes cargadas desde Superadmin (solo las usadas en el tema de la tienda, máx. 2). */
+  fonts?: PlatformFont[];
 }
 
 // ---------- Carrito y filtros ----------

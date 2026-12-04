@@ -75,19 +75,33 @@ export async function fetchStorefront(slug: string): Promise<Storefront | null> 
 
     const categories = ((cats.data ?? []) as Row[]).map(categoryFromRow);
 
-    // Biblioteca de iconos SVG: solo se piden los que esta tienda usa (categorías, ventajas y redes).
+    // Biblioteca de iconos SVG y fuentes de plataforma usadas por esta tienda (máx. 2 fuentes).
     const used = usedLibSlugs([
       ...Object.values(config.categoryVisuals ?? {}).map((v) => v.icon),
       ...config.highlights.map((h) => h.icon),
       ...(config.about.socials ?? []).map((s) => s.network),
     ]);
-    let icons: Record<string, string> | undefined;
-    if (used.length) {
-      const { data } = await db.from('platform_icons').select('slug, svg').in('slug', used);
-      if (data?.length) icons = Object.fromEntries((data as Row[]).map((r) => [String(r.slug), String(r.svg)]));
-    }
+    const fontIds = [...new Set([config.theme.headingFont, config.theme.bodyFont].filter((id): id is string => !!id && !id.startsWith('system-')))];
+    const [iconsRes, fontsRes] = await Promise.all([
+      used.length ? db.from('platform_icons').select('slug, svg').in('slug', used) : Promise.resolve({ data: null }),
+      fontIds.length ? db.from('platform_fonts').select('id, name, family, category, source, url, format').in('id', fontIds) : Promise.resolve({ data: null }),
+    ]);
+    const icons = iconsRes.data?.length
+      ? Object.fromEntries((iconsRes.data as Row[]).map((r) => [String(r.slug), String(r.svg)]))
+      : undefined;
+    const fonts = fontsRes.data?.length
+      ? (fontsRes.data as Row[]).map((r) => ({
+          id: String(r.id),
+          name: String(r.name),
+          family: String(r.family),
+          category: (r.category === 'serif' || r.category === 'display' || r.category === 'mono' ? r.category : 'sans') as import('../../types.ts').FontCategory,
+          source: (r.source === 'file' ? 'file' : 'google') as 'google' | 'file',
+          url: String(r.url),
+          ...(r.format ? { format: r.format } : {}),
+        }))
+      : undefined;
 
-    return { config, categories, products, collections, ...(icons ? { icons } : {}) };
+    return { config, categories, products, collections, ...(icons ? { icons } : {}), ...(fonts ? { fonts } : {}) };
   } catch (error) {
     console.error('[storefront] Supabase falló:', error);
     throw error;

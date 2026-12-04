@@ -6,11 +6,12 @@
   import TenantsView from './TenantsView.svelte';
   import AuditView from './AuditView.svelte';
   import IconsView from './IconsView.svelte';
+  import FontsView from './FontsView.svelte';
 
-  let tab = $state<'tiendas' | 'iconos' | 'auditoria'>('tiendas');
+  let tab = $state<'tiendas' | 'iconos' | 'fuentes' | 'auditoria'>('tiendas');
   onMount(() => void boot());
 
-  function show(next: 'tiendas' | 'iconos' | 'auditoria') {
+  function show(next: 'tiendas' | 'iconos' | 'fuentes' | 'auditoria') {
     tab = next;
     if (next === 'auditoria') void loadAudit();
   }
@@ -39,9 +40,10 @@
     <div class="pill-tabs" role="group" aria-label="Secciones" style="margin-bottom:14px">
       <button type="button" class="pill" aria-pressed={tab === 'tiendas'} onclick={() => show('tiendas')}>Tiendas · {$tenants.length}</button>
       <button type="button" class="pill" aria-pressed={tab === 'iconos'} onclick={() => show('iconos')}>Iconos</button>
+      <button type="button" class="pill" aria-pressed={tab === 'fuentes'} onclick={() => show('fuentes')}>Fuentes</button>
       <button type="button" class="pill" aria-pressed={tab === 'auditoria'} onclick={() => show('auditoria')}>Historial</button>
     </div>
 
-    {#if tab === 'tiendas'}<TenantsView />{:else if tab === 'iconos'}<IconsView />{:else}<AuditView entries={$audit} />{/if}
+    {#if tab === 'tiendas'}<TenantsView />{:else if tab === 'iconos'}<IconsView />{:else if tab === 'fuentes'}<FontsView />{:else}<AuditView entries={$audit} />{/if}
   </main>
 {/if}

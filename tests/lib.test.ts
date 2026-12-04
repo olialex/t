@@ -23,7 +23,11 @@ import {
   normalizePhone,
   validateCheckout,
 } from '../src/lib/whatsapp.ts';
-import { accessibleAccent, buildThemeVars, contrastRatio, ensureContrast, googleFontHref, readableOn } from '../src/lib/theme.ts';
+import {
+  BG_TONES, THEME_PRESETS, accessibleAccent, buildThemeVars, contrastRatio, ensureContrast, googleFontHref,
+  normalizePreset, readableOn,
+} from '../src/lib/theme.ts';
+import { buildInternalDestinations, isExternalHref, normalizeExternalHref } from '../src/lib/urls.ts';
 
 const store = demoStorefront();
 const { products, categories, config } = store;
@@ -240,29 +244,65 @@ test('texto legible sobre cualquier acento', () => {
   }
 });
 
-test('el acento usado como texto cumple contraste AA en los tres presets', () => {
-  for (const preset of ['minimal', 'warm', 'night'] as const) {
-    for (const accent of ['#FFD400', '#2F6F5E', '#E91E63', '#3A8ED6', '#111111']) {
-      const vars = buildThemeVars({ ...config.theme, preset, accent });
-      assert.ok(contrastRatio(vars['--accent-ink']!, vars['--bg']!) >= 4.5, `${preset} ${accent}`);
-      assert.ok(contrastRatio(vars['--accent']!, vars['--on-accent']!) >= 4.5, `botón ${preset} ${accent}`);
-      for (const bg of ['--surface', '--accent-soft']) {
-        assert.ok(contrastRatio(vars['--accent-ink']!, vars[bg]!) >= 4.5, `ink sobre ${bg} ${preset} ${accent}`);
+test('el acento usado como texto cumple contraste AA en ambos modos (claro/oscuro) y sus 3 fondos', () => {
+  assert.deepEqual(THEME_PRESETS.map((p) => p.id), ['light', 'dark']);
+  assert.equal(BG_TONES.light.length, 3);
+  assert.equal(BG_TONES.dark.length, 3);
+  assert.equal(normalizePreset('minimal'), 'light');
+  assert.equal(normalizePreset('warm'), 'light');
+  assert.equal(normalizePreset('night'), 'dark');
+
+  for (const preset of ['light', 'dark'] as const) {
+    for (const tone of BG_TONES[preset]) {
+      for (const accent of ['#FFD400', '#2F6F5E', '#E91E63', '#3A8ED6', '#111111']) {
+        const vars = buildThemeVars({
+          ...config.theme,
+          preset,
+          bgTone: tone.id,
+          accent,
+          secondaryColor: '#0EA5E9',
+          headingColor: preset === 'light' ? '#FFEB3B' : '#1E293B',
+          headerBg: '#1E1B4B',
+        });
+        assert.ok(contrastRatio(vars['--accent-ink']!, vars['--bg']!) >= 4.5, `${preset}/${tone.id} ${accent}`);
+        assert.ok(contrastRatio(vars['--accent']!, vars['--on-accent']!) >= 4.5, `botón ${preset}/${tone.id} ${accent}`);
+        for (const bg of ['--surface', '--card-bg', '--accent-soft']) {
+          assert.ok(contrastRatio(vars['--accent-ink']!, vars[bg]!) >= 4.5, `ink sobre ${bg} ${preset}/${tone.id} ${accent}`);
+        }
+        assert.ok(contrastRatio(vars['--danger']!, vars['--surface']!) >= 4.5, `danger ${preset}/${tone.id}`);
+        assert.ok(contrastRatio(vars['--muted']!, vars['--bg']!) >= 4.5, `muted ${preset}/${tone.id}`);
+        assert.ok(contrastRatio(vars['--text']!, vars['--bg']!) >= 7, `text ${preset}/${tone.id}`);
+        assert.ok(contrastRatio(vars['--heading-color']!, vars['--bg']!) >= 4.5, `heading ${preset}/${tone.id}`);
+        assert.ok(contrastRatio(vars['--header-text']!, vars['--header-bg']!) >= 4.5, `header ${preset}/${tone.id}`);
       }
-      assert.ok(contrastRatio(vars['--danger']!, vars['--surface']!) >= 4.5, `danger ${preset}`);
-      assert.ok(contrastRatio(vars['--muted']!, vars['--bg']!) >= 4.5, `muted ${preset}`);
-      assert.ok(contrastRatio(vars['--text']!, vars['--bg']!) >= 7, `text ${preset}`);
     }
   }
   assert.ok(contrastRatio(ensureContrast('#FFFF00', '#FFFFFF'), '#FFFFFF') >= 4.5);
 });
 
-test('el tema se protege de valores inválidos', () => {
-  const vars = buildThemeVars({ ...config.theme, accent: 'rojo', radius: 999 });
+test('el tema se protege de valores inválidos y Google Fonts limpia nombres', () => {
+  const vars = buildThemeVars({ ...config.theme, accent: 'rojo', radius: 999, headingColor: 'nope' });
   assert.equal(vars['--accent'], '#2F6F5E');
   assert.equal(vars['--radius'], '28px');
-  assert.equal(googleFontHref('Plus Jakarta Sans'), 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+  assert.equal(vars['--heading-color'], BG_TONES.light[0]!.text);
+  assert.equal(
+    googleFontHref('Plus Jakarta Sans'),
+    'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap',
+  );
   assert.equal(googleFontHref('x";}</style><script>'), null);
+});
+
+test('destinos del Hero: valida URLs externas y arma opciones internas de navegación', () => {
+  assert.equal(isExternalHref('https://ejemplo.com'), true);
+  assert.equal(isExternalHref('/catalogo'), false);
+  assert.deepEqual(normalizeExternalHref('ejemplo.com/promo'), { ok: true, href: 'https://ejemplo.com/promo' });
+  assert.equal(normalizeExternalHref('javascript:alert(1)').ok, false);
+  assert.equal(normalizeExternalHref('data:text/html,hi').ok, false);
+  const internal = buildInternalDestinations(categories, store.collections);
+  assert.ok(internal.some((d) => d.value === '/catalogo' && d.group === 'Páginas'));
+  assert.ok(internal.some((d) => d.value === '#catalogo' && d.group === 'Secciones del inicio'));
+  assert.ok(internal.some((d) => d.group === 'Categorías'));
+  assert.ok(internal.some((d) => d.group === 'Colecciones'));
 });
 
 // ---------- Tenant ----------

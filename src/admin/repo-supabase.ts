@@ -244,6 +244,12 @@ export function createSupabaseRepo(opts: Options): AdminRepo {
       if (error) return []; // si la migración de iconos aún no se ejecutó, el panel sigue funcionando con los iconos básicos
       return (data ?? []).map((r: Row) => ({ slug: String(r.slug), name: String(r.name), svg: String(r.svg) }));
     },
+    async listFonts() {
+      const { SEED_PLATFORM_FONTS, sanitizePlatformFont } = await import('../lib/fonts.ts');
+      const { data, error } = await sb.from('platform_fonts').select('id, name, family, category, source, url, format, created_at').order('name');
+      if (error || !data?.length) return structuredClone(SEED_PLATFORM_FONTS);
+      return data.map(sanitizePlatformFont).filter((f): f is NonNullable<typeof f> => f !== null);
+    },
     async listCollections() {
       const tid = await tenantId();
       const [cols, links] = await Promise.all([

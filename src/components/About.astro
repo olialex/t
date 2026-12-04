@@ -3,6 +3,7 @@ import type { AboutConfig } from '../types.ts';
 import { splitHighlight } from '../lib/format.ts';
 import AboutCarousel from './AboutCarousel.svelte';
 import { makeUrls } from '../lib/urls.ts';
+import { resolveAboutButtons } from '../lib/about.ts';
 import SocialIcons from './SocialIcons.astro';
 
 interface Props {
@@ -14,24 +15,52 @@ interface Props {
 const { about, whatsappUrl, base, icons } = Astro.props;
 const urls = makeUrls(base);
 const segments = splitHighlight(about.title);
-// Si el CTA es "#", usamos el WhatsApp del comercio.
-const ctaHref = about.cta ? (about.cta.href === '#' ? whatsappUrl : urls.resolve(about.cta.href)) : null;
+const buttons = resolveAboutButtons(about, urls, whatsappUrl);
+const hasGallery = about.gallery.length > 0;
+const hasActions = buttons.primary.visible || buttons.secondary.visible;
 ---
 
-<section id="nosotros" class="section" aria-labelledby="about-title" data-section="about">
+<section id="nosotros" class="section" aria-labelledby="about-title" data-section="about" data-whatsapp={whatsappUrl}>
   <div class="container">
-    <div class="about-card">
-      {about.gallery.length > 0 && <AboutCarousel client:visible images={about.gallery} />}
+    <div class:list={['about-card', { 'about-card--solo': !hasGallery }]}>
+      {
+        hasGallery && (
+          <div class="about-media">
+            <AboutCarousel client:visible images={about.gallery} />
+          </div>
+        )
+      }
       <div class="about-info">
-        {about.avatar && <img class="avatar" src={about.avatar.src} alt={about.avatar.alt} width="72" height="72" loading="lazy" decoding="async" />}
+        {about.avatar && <img class="avatar" src={about.avatar.src} alt={about.avatar.alt} width="80" height="80" loading="lazy" decoding="async" />}
         <span class="badge" data-bind="about.badge" data-hide-empty hidden={!about.badge}>{about.badge}</span>
         <h2 id="about-title" class="section-title" data-bind="about.title" data-rich>
           {segments.map((s) => (s.highlight ? <span class="accent-text">{s.text}</span> : s.text))}
         </h2>
         <p class="muted about-text" data-bind="about.text">{about.text}</p>
         {(about.socials?.length ?? 0) > 0 && <SocialIcons socials={about.socials!} icons={icons} />}
-        <a class="link-arrow" href={urls.about()}>Conócenos más</a>
-        {ctaHref && about.cta && <a class="btn" href={ctaHref} target={ctaHref.startsWith('http') ? '_blank' : undefined} rel="noopener">{about.cta.label}</a>}
+        <div class="about-actions" hidden={!hasActions}>
+          <a
+            class="btn"
+            href={buttons.primary.href}
+            target={buttons.primary.external ? '_blank' : undefined}
+            rel={buttons.primary.external ? 'noopener noreferrer' : undefined}
+            data-about-primary
+            hidden={!buttons.primary.visible}
+          >
+            {buttons.primary.label}
+          </a>
+          <a
+            class="link-arrow about-more"
+            href={buttons.secondary.href}
+            target={buttons.secondary.external ? '_blank' : undefined}
+            rel={buttons.secondary.external ? 'noopener noreferrer' : undefined}
+            data-about-secondary
+            hidden={!buttons.secondary.visible}
+          >
+            <span data-about-label>{buttons.secondary.label}</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
+          </a>
+        </div>
       </div>
     </div>
   </div>

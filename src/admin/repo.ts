@@ -65,6 +65,8 @@ export interface AdminRepo {
 
   /** Biblioteca de iconos SVG de la plataforma (solo lectura; la administra el super admin). */
   listIcons(): Promise<LibraryIcon[]>;
+  /** Biblioteca de fuentes cargadas en Superadmin (solo lectura; la administra el super admin). */
+  listFonts(): Promise<import('../types.ts').PlatformFont[]>;
 
   // Productos
   listProducts(): Promise<AdminProduct[]>;

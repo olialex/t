@@ -4,10 +4,11 @@
    * Cambia el borrador de Apariencia: la vista previa lo muestra al instante y se publica con «Publicar».
    * Solo existen aquí las secciones que están visibles: lo oculto no ocupa lugar en el editor.
    */
-  import type { SectionKey, StoreConfig } from '../../types.ts';
+  import type { Cta, SectionKey, StoreConfig } from '../../types.ts';
   import Icon from '../../components/Icon.svelte';
   import ImageUploader from './ImageUploader.svelte';
   import IconPicker from './IconPicker.svelte';
+  import CtaEditor from './CtaEditor.svelte';
   import { categories, collections, iconLibrary } from '../state.ts';
   import { MAX_SOCIALS, NETWORKS, guessNetwork, normalizeSocialHref } from '../../lib/socials.ts';
 
@@ -67,11 +68,17 @@
     draft.home.collectionIds = next;
   }
 
-  // ---- Sobre nosotros: el botón es opcional ----
-  function setAboutCta(part: 'label' | 'href', value: string) {
-    const label = part === 'label' ? value : draft.about.cta?.label ?? '';
-    const href = part === 'href' ? value : draft.about.cta?.href ?? '';
-    draft.about.cta = label || href ? { label, href } : undefined;
+  // ---- Sobre nosotros: botones principal y secundario (estilo portada) ----
+  const aboutSecondaryValue: Cta = $derived(
+    draft.about.secondaryCta === undefined
+      ? { label: 'Conócenos más', href: '/nosotros' }
+      : draft.about.secondaryCta,
+  );
+  function setAboutPrimaryCta(next: Cta) {
+    draft.about.cta = next.label.trim() ? next : undefined;
+  }
+  function setAboutSecondaryCta(next: Cta) {
+    draft.about.secondaryCta = next.label.trim() ? next : { label: '', href: '' };
   }
 </script>
 
@@ -97,12 +104,20 @@
       <div class="field"><span class="label">Imagen de portada</span>
         <ImageUploader kind="brand" max={2} altBase={draft.name} bind:images={() => [draft.hero.image], (v) => { if (v.length) draft.hero.image = v[v.length - 1]!; }} />
       </div>
-      <div class="cols2">
-        <div class="field"><label for="h-c1">Botón principal</label><input id="h-c1" type="text" bind:value={draft.hero.primaryCta.label} /></div>
-        <div class="field"><label for="h-c1h">Enlace</label><input id="h-c1h" type="text" bind:value={draft.hero.primaryCta.href} placeholder="#catalogo" /></div>
-      </div>
+      <CtaEditor
+        idPrefix="h-c1"
+        labelText="Texto del botón principal"
+        destinationLabel="Destino del botón"
+        cta={draft.hero.primaryCta}
+        defaultInternalHref="/catalogo"
+        onchange={(next) => (draft.hero.primaryCta = next)}
+      />
       <div class="field"><label for="h-lay">Estilo de portada {#if !premium}<span class="chip accent">★ Premium</span>{/if}</label>
-        <select id="h-lay" bind:value={draft.hero.layout} disabled={!premium}><option value="image">Imagen de fondo</option><option value="split">Texto e imagen</option></select></div>
+        <select id="h-lay" bind:value={draft.hero.layout} disabled={!premium}>
+          <option value="image">Editorial inmersivo (imagen de fondo)</option>
+          <option value="split">Estudio asimétrico (texto e imagen)</option>
+        </select>
+      </div>
 
     {:else if section === 'banner'}
       <div class="field"><label for="bn-t">Texto</label><input id="bn-t" type="text" bind:value={draft.banner.text} placeholder="Envío gratis desde $50" /></div>
@@ -206,11 +221,33 @@
         <ImageUploader kind="brand" max={1} altBase={draft.about.title} bind:images={() => (draft.about.avatar ? [draft.about.avatar] : []), (v) => (draft.about.avatar = v[v.length - 1])} /></div>
       <div class="field"><span class="label">Galería <span class="muted">(opcional, hasta 6 fotos)</span></span>
         <ImageUploader kind="brand" max={6} altBase={draft.about.title} bind:images={() => draft.about.gallery, (v) => (draft.about.gallery = v)} /></div>
-      <div class="cols2">
-        <div class="field"><label for="a-cl">Botón <span class="muted">(opcional)</span></label>
-          <input id="a-cl" type="text" value={draft.about.cta?.label ?? ''} oninput={(e) => setAboutCta('label', e.currentTarget.value)} /></div>
-        <div class="field"><label for="a-ch">Enlace</label>
-          <input id="a-ch" type="text" value={draft.about.cta?.href ?? ''} oninput={(e) => setAboutCta('href', e.currentTarget.value)} /></div>
+      <h3 style="margin:14px 0 6px">Botones</h3>
+      <p class="small muted" style="margin:0 0 8px">Personaliza los botones de acción y elige si abren una parte de la tienda o un enlace externo.</p>
+      <div class="card" style="margin-bottom:8px">
+        <CtaEditor
+          idPrefix="a-c1"
+          labelText="Texto del botón principal"
+          destinationLabel="Destino del botón principal"
+          cta={draft.about.cta}
+          defaultInternalHref="#"
+          placeholder="Escríbenos por WhatsApp"
+          optional={true}
+          includeWhatsApp={true}
+          onchange={setAboutPrimaryCta}
+        />
+      </div>
+      <div class="card" style="margin-bottom:8px">
+        <CtaEditor
+          idPrefix="a-c2"
+          labelText="Texto del botón secundario"
+          destinationLabel="Destino del botón secundario"
+          cta={aboutSecondaryValue}
+          defaultInternalHref="/nosotros"
+          placeholder="Conócenos más"
+          optional={true}
+          includeWhatsApp={true}
+          onchange={setAboutSecondaryCta}
+        />
       </div>
 
       <h3 style="margin:14px 0 6px">Redes sociales</h3>

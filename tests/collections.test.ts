@@ -188,9 +188,10 @@ test('itemListJsonLd: URLs absolutas, posición y límite', () => {
 });
 
 // ---------- Estilos de card ----------
-test('cardStyleOf: 3 estilos; valores viejos o raros caen en «classic»', () => {
-  assert.deepEqual(CARD_STYLES.map((c) => c.id), ['classic', 'boxed', 'overlay']);
-  assert.equal(cardStyleOf({ cardStyle: 'overlay' }), 'overlay');
+test('cardStyleOf: 2 estilos; valores viejos («overlay») o raros caen en «classic»', () => {
+  assert.deepEqual(CARD_STYLES.map((c) => c.id), ['classic', 'boxed']);
+  assert.equal(cardStyleOf({ cardStyle: 'boxed' }), 'boxed');
+  assert.equal(cardStyleOf({ cardStyle: 'overlay' as never }), 'classic');
   assert.equal(cardStyleOf({}), 'classic');
   assert.equal(cardStyleOf({ cardStyle: 'otro' as never }), 'classic');
 });
@@ -200,7 +201,7 @@ test('sanitizeConfig: básico puede ocultar Novedades/Ofertas pero no elegir col
   const prev = demoStorefront().config;
   const next = structuredClone(prev);
   next.home = { news: false, offers: true, collectionIds: ['regalos'] };
-  next.theme.cardStyle = 'overlay';
+  next.theme.cardStyle = 'boxed';
   const out = sanitizeConfig(next, prev, { role: 'owner' }, 'basic');
   assert.equal(out.home.news, false);
   assert.equal(out.home.offers, true);

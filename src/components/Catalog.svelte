@@ -128,10 +128,16 @@
       oninput={onSearch}
     />
   </form>
-  <button type="button" class="btn btn--soft filter-btn" aria-haspopup="dialog" onclick={() => openPanel('filters')}>
+  <button
+    type="button"
+    class="btn btn--soft filter-btn"
+    aria-haspopup="dialog"
+    aria-label={activeCount > 0 ? `Filtros (${activeCount} activos)` : 'Filtros'}
+    onclick={() => openPanel('filters')}
+  >
     <Icon name="filter" size={18} />
-    <span>Filtros</span>
-    {#if activeCount > 0}<span class="count" aria-label={`${activeCount} filtros activos`}>{activeCount}</span>{/if}
+    <span class="filter-btn-label">Filtros</span>
+    {#if activeCount > 0}<span class="count" aria-hidden="true">{activeCount}</span>{/if}
   </button>
 </div>
 

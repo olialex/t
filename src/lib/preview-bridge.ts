@@ -1,7 +1,9 @@
-import type { StoreConfig } from '../types.ts';
+import type { PlatformFont, StoreConfig } from '../types.ts';
 import { buildThemeVars, cardStyleOf } from './theme.ts';
+import { resolvePageFonts } from './fonts.ts';
 import { splitHighlight } from './format.ts';
-import { makeUrls, safeCssBgUrl } from './urls.ts';
+import { isExternalHref, makeUrls, safeCssBgUrl } from './urls.ts';
+import { resolveAboutButtons, type ResolvedButton } from './about.ts';
 
 /**
  * PUENTE DE VISTA PREVIA EN VIVO
@@ -18,7 +20,7 @@ import { makeUrls, safeCssBgUrl } from './urls.ts';
 export const PREVIEW_SOURCE = 'listo-preview';
 
 export type PreviewMessage =
-  | { source: typeof PREVIEW_SOURCE; type: 'config'; config: StoreConfig; icons?: Record<string, string> }
+  | { source: typeof PREVIEW_SOURCE; type: 'config'; config: StoreConfig; icons?: Record<string, string>; fonts?: PlatformFont[] }
   | { source: typeof PREVIEW_SOURCE; type: 'focus'; section: string }
   | { source: typeof PREVIEW_SOURCE; type: 'ready' };
 
@@ -41,10 +43,46 @@ function setRich(el: Element, text: string) {
   }
 }
 
-export function applyConfig(doc: Document, config: StoreConfig, icons?: Record<string, string>): void {
-  // 1) Tema: variables CSS
+function syncPreviewFonts(doc: Document, config: StoreConfig, fonts?: PlatformFont[]) {
+  const resolved = resolvePageFonts(config.theme, fonts ?? []);
+  const head = doc.head;
+  if (!head) return;
+
+  const desiredLinks = new Set(resolved.stylesheets);
+  head.querySelectorAll<HTMLLinkElement>('link[data-listo-preview-font]').forEach((link) => {
+    if (!desiredLinks.has(link.href)) link.remove();
+  });
+  for (const href of resolved.stylesheets) {
+    const exists = Array.from(head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')).some((l) => l.getAttribute('href') === href);
+    if (!exists) {
+      const link = doc.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = href;
+      link.setAttribute('data-listo-preview-font', '1');
+      head.appendChild(link);
+    }
+  }
+
+  let styleEl = head.querySelector<HTMLStyleElement>('#listo-preview-fontfaces');
+  if (resolved.fontFacesCss) {
+    if (!styleEl) {
+      styleEl = doc.createElement('style');
+      styleEl.id = 'listo-preview-fontfaces';
+      head.appendChild(styleEl);
+    }
+    if (styleEl.textContent !== resolved.fontFacesCss) {
+      styleEl.textContent = resolved.fontFacesCss;
+    }
+  } else if (styleEl) {
+    styleEl.remove();
+  }
+}
+
+export function applyConfig(doc: Document, config: StoreConfig, icons?: Record<string, string>, fonts?: PlatformFont[]): void {
+  // 1) Tema: variables CSS y fuentes dinámicas (máx. 2)
+  syncPreviewFonts(doc, config, fonts);
   const root = doc.documentElement;
-  for (const [key, value] of Object.entries(buildThemeVars(config.theme))) root.style.setProperty(key, value);
+  for (const [key, value] of Object.entries(buildThemeVars(config.theme, fonts ?? []))) root.style.setProperty(key, value);
 
   // 2) Textos, imágenes y enlaces
   doc.querySelectorAll<HTMLElement>('[data-bind]').forEach((el) => {
@@ -60,11 +98,21 @@ export function applyConfig(doc: Document, config: StoreConfig, icons?: Record<s
     if (v?.src && img.getAttribute('src') !== v.src) img.setAttribute('src', v.src);
     if (v && typeof v.alt === 'string' && !img.hasAttribute('data-decorative')) img.setAttribute('alt', v.alt);
   });
-  // Los enlaces de la configuración son relativos a la tienda ("/colecciones"): se convierten como en el servidor.
+  // Los enlaces de la configuración son relativos a la tienda ("/colecciones") o externos ("https://...").
   const urls = makeUrls(doc.documentElement.dataset.base ?? '');
   doc.querySelectorAll<HTMLElement>('[data-bind-href]').forEach((a) => {
     const v = getPath(config, a.dataset.bindHref!);
-    if (typeof v === 'string') a.setAttribute('href', urls.resolve(v));
+    if (typeof v === 'string') {
+      const resolved = urls.resolve(v);
+      a.setAttribute('href', resolved);
+      if (isExternalHref(resolved)) {
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener noreferrer');
+      } else {
+        a.removeAttribute('target');
+        a.removeAttribute('rel');
+      }
+    }
   });
   doc.querySelectorAll<HTMLElement>('[data-bind-bg]').forEach((el) => {
     const v = getPath(config, el.dataset.bindBg!) as { src?: string } | undefined;
@@ -86,9 +134,33 @@ export function applyConfig(doc: Document, config: StoreConfig, icons?: Record<s
 
   // 3) Variante del hero
   const hero = doc.querySelector('.hero');
-  if (hero) {
+  if (hero && config.hero?.layout) {
     hero.classList.remove('hero--image', 'hero--split');
     hero.classList.add(`hero--${config.hero.layout}`);
+  }
+
+  // 3a) Botones de «Sobre nosotros» (principal y secundario)
+  const aboutSection = doc.querySelector<HTMLElement>('[data-section="about"]');
+  if (aboutSection && config.about) {
+    const aboutButtons = resolveAboutButtons(config.about, urls, aboutSection.dataset.whatsapp ?? '');
+    const syncAboutBtn = (el: HTMLElement | null, btn: ResolvedButton) => {
+      if (!el) return;
+      el.hidden = !btn.visible;
+      const labelEl = el.querySelector<HTMLElement>('[data-about-label]') ?? el;
+      if (labelEl.textContent !== btn.label) labelEl.textContent = btn.label;
+      el.setAttribute('href', btn.href);
+      if (btn.external) {
+        el.setAttribute('target', '_blank');
+        el.setAttribute('rel', 'noopener noreferrer');
+      } else {
+        el.removeAttribute('target');
+        el.removeAttribute('rel');
+      }
+    };
+    syncAboutBtn(aboutSection.querySelector<HTMLElement>('[data-about-primary]'), aboutButtons.primary);
+    syncAboutBtn(aboutSection.querySelector<HTMLElement>('[data-about-secondary]'), aboutButtons.secondary);
+    const actions = aboutSection.querySelector<HTMLElement>('.about-actions');
+    if (actions) actions.hidden = !aboutButtons.primary.visible && !aboutButtons.secondary.visible;
   }
 
   // 3b) Franja de categorías (isla de Svelte): se le avisa con un evento para que redibuje fotos e iconos
@@ -101,16 +173,16 @@ export function applyConfig(doc: Document, config: StoreConfig, icons?: Record<s
 
   // 4) Banner activo o no
   const banner = doc.querySelector<HTMLElement>('[data-section="banner"]');
-  if (banner) banner.hidden = !config.banner.enabled;
+  if (banner) banner.hidden = !config.banner?.enabled;
 
   // 5) Orden y visibilidad de secciones (con CSS `order`)
   const main = doc.querySelector<HTMLElement>('main');
-  if (main) {
+  if (main && Array.isArray(config.sections)) {
     main.style.display = 'flex';
     main.style.flexDirection = 'column';
     doc.querySelectorAll<HTMLElement>('main > [data-section]').forEach((section) => {
       const index = config.sections.indexOf(section.dataset.section as never);
-      section.style.display = index === -1 || (section.dataset.section === 'banner' && !config.banner.enabled) ? 'none' : '';
+      section.style.display = index === -1 || (section.dataset.section === 'banner' && !config.banner?.enabled) ? 'none' : '';
       section.style.order = String(index === -1 ? 99 : index);
     });
   }
@@ -129,7 +201,7 @@ export function initPreviewBridge(win: Window): () => void {
       return;
     }
     if (msg.type !== 'config' || !msg.config) return;
-    applyConfig(win.document, msg.config, msg.icons);
+    applyConfig(win.document, msg.config, msg.icons, msg.fonts);
   };
   win.addEventListener('message', onMessage);
   win.parent.postMessage({ source: PREVIEW_SOURCE, type: 'ready' } satisfies PreviewMessage, win.location.origin);

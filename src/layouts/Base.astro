@@ -2,7 +2,8 @@
 import '../styles/global.css';
 import type { Storefront } from '../types.ts';
 import type { PageSeo } from '../lib/seo.ts';
-import { cardStyleOf, googleFontHref, themeStyle } from '../lib/theme.ts';
+import { buildThemeVars, cardStyleOf, themeStyle } from '../lib/theme.ts';
+import { resolvePageFonts } from '../lib/fonts.ts';
 import { buildWhatsAppUrl } from '../lib/whatsapp.ts';
 import { makeUrls, storeBase } from '../lib/urls.ts';
 import { readEnv } from '../lib/env.ts';
@@ -23,7 +24,9 @@ interface Props {
 
 const { store, seo } = Astro.props;
 const { config } = store;
-const fontHref = googleFontHref(config.theme.googleFont);
+const platformFonts = store.fonts ?? [];
+const pageFonts = resolvePageFonts(config.theme, platformFonts);
+const themeVars = buildThemeVars(config.theme, platformFonts);
 const preview = Astro.url.searchParams.get('preview') === '1';
 const urls = makeUrls(storeBase(config.slug));
 // Caché: el HTML de la tienda no tiene datos de la persona, así que un caché compartido (Cloudflare) puede servirlo
@@ -37,24 +40,25 @@ const hello = buildWhatsAppUrl(config.checkout.phone, `Hola, ${config.name}. Qui
 ---
 
 <!doctype html>
-<html lang={config.lang} style={themeStyle(config.theme)} data-base={urls.base} data-card={cardStyleOf(config.theme)}>
+<html lang={config.lang} style={themeStyle(config.theme, platformFonts)} data-base={urls.base} data-card={cardStyleOf(config.theme)}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <Seo seo={seo} forceNoindex={preview} />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content={themeVars['--bg'] ?? '#ffffff'} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     {/* Las fotos de los productos vienen de Supabase Storage: se abre la conexión antes de pedirlas. */}
     {storageOrigin && <link rel="preconnect" href={storageOrigin} crossorigin />}
     {
-      fontHref && (
+      pageFonts.stylesheets.length > 0 && (
         <>
           <link rel="preconnect" href="https://fonts.googleapis.com" />
           <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-          <link rel="stylesheet" href={fontHref} />
+          {pageFonts.stylesheets.map((href) => <link rel="stylesheet" href={href} data-listo-font />)}
         </>
       )
     }
+    {pageFonts.fontFacesCss && <style is:inline id="listo-fontfaces" set:html={pageFonts.fontFacesCss} />}
   </head>
   <body>
     <a class="skip-link" href="#contenido">Saltar al contenido</a>

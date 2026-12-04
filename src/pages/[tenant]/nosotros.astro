@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import PageHero from '../../components/PageHero.astro';
 import AboutCarousel from '../../components/AboutCarousel.svelte';
 import SocialIcons from '../../components/SocialIcons.astro';
 import { getStorefront } from '../../lib/data/index.ts';
@@ -7,7 +8,7 @@ import { makeUrls, storeBase } from '../../lib/urls.ts';
 import { notFoundResponse, siteOrigin } from '../../lib/http.ts';
 import { aboutJsonLd, breadcrumbJsonLd, pageSeo, plainText, titleWith } from '../../lib/seo.ts';
 import { buildWhatsAppUrl } from '../../lib/whatsapp.ts';
-import { splitHighlight } from '../../lib/format.ts';
+import { resolveAboutButtons } from '../../lib/about.ts';
 
 const store = await getStorefront(Astro.params.tenant);
 if (!store) return notFoundResponse('Esta tienda no existe.');
@@ -28,29 +29,67 @@ const seo = pageSeo({
   ],
 });
 
-const segments = splitHighlight(about.title);
 const whatsappUrl = buildWhatsAppUrl(config.checkout.phone, `Hola, ${config.name}. Quisiera hacer una consulta.`);
-const ctaHref = about.cta ? (about.cta.href === '#' ? whatsappUrl : urls.resolve(about.cta.href)) : null;
+const buttons = resolveAboutButtons(about, urls, whatsappUrl, { onAboutPage: true });
+const hasGallery = about.gallery.length > 0;
+const hasActions = buttons.primary.visible || buttons.secondary.visible;
 ---
 
 <Base store={store} seo={seo}>
-  <section class="section page-head">
-    <div class="container">
-      <nav class="crumbs" aria-label="Ruta"><a href={urls.home()}>Inicio</a> <span aria-hidden="true">/</span> <span aria-current="page">Nosotros</span></nav>
-      {about.badge && <p class="kicker">{about.badge}</p>}
-      <h1 class="section-title section-title--xl">{segments.map((s) => (s.highlight ? <span class="accent-text">{s.text}</span> : s.text))}</h1>
-    </div>
-  </section>
+  <PageHero
+    crumbs={[{ label: 'Inicio', href: urls.home() }, { label: 'Nosotros' }]}
+    kicker={about.badge || 'Sobre la tienda'}
+    title={about.title}
+    highlight={true}
+    titleId="about-page-title"
+  />
 
   <section class="section section--tight" aria-label={`Sobre ${config.name}`}>
     <div class="container">
-      <div class="about-card">
-        {about.gallery.length > 0 && <AboutCarousel client:visible images={about.gallery} />}
+      <div class:list={['about-card', { 'about-card--solo': !hasGallery }]}>
+        {
+          hasGallery && (
+            <div class="about-media">
+              <AboutCarousel client:visible images={about.gallery} />
+            </div>
+          )
+        }
         <div class="about-info">
-          {about.avatar && <img class="avatar" src={about.avatar.src} alt={about.avatar.alt} width="72" height="72" decoding="async" />}
+          {about.avatar && <img class="avatar" src={about.avatar.src} alt={about.avatar.alt} width="80" height="80" decoding="async" />}
+          <span class="badge">{config.name}</span>
           <p class="muted about-page-text">{about.text}</p>
           {(about.socials?.length ?? 0) > 0 && <SocialIcons socials={about.socials!} icons={store.icons} />}
-          {ctaHref && about.cta && <a class="btn" href={ctaHref} target={ctaHref.startsWith('http') ? '_blank' : undefined} rel="noopener">{about.cta.label}</a>}
+          {
+            hasActions && (
+              <div class="about-actions">
+                {
+                  buttons.primary.visible && (
+                    <a
+                      class="btn"
+                      href={buttons.primary.href}
+                      target={buttons.primary.external ? '_blank' : undefined}
+                      rel={buttons.primary.external ? 'noopener noreferrer' : undefined}
+                    >
+                      {buttons.primary.label}
+                    </a>
+                  )
+                }
+                {
+                  buttons.secondary.visible && (
+                    <a
+                      class="link-arrow about-more"
+                      href={buttons.secondary.href}
+                      target={buttons.secondary.external ? '_blank' : undefined}
+                      rel={buttons.secondary.external ? 'noopener noreferrer' : undefined}
+                    >
+                      <span>{buttons.secondary.label}</span>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
+                    </a>
+                  )
+                }
+              </div>
+            )
+          }
         </div>
       </div>
     </div>

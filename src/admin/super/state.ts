@@ -7,6 +7,8 @@ import { attachBrowser, browserStorage, classifyRepoError } from '../../lib/sync
 import { createSuperLocalRepo } from './repo-local.ts';
 import { mergeTenant, overlayTenants, tenantKey } from './sync-actions.ts';
 import type { CreatedTenant, OwnerCredentials, SuperRepo, SuperSession } from './types.ts';
+import type { FontCategory, PlatformFont } from '../../types.ts';
+import { cleanFontFamily, detectFontFile, fontSlug, googleFontCssUrl } from '../../lib/fonts.ts';
 import { readEnv } from '../../lib/env.ts';
 
 /**
@@ -25,6 +27,7 @@ export const loading = writable(false);
 const tenantsBase = writable<TenantRow[]>([]);
 export const audit = writable<AuditEntry[]>([]);
 export const icons = writable<LibraryIcon[]>([]);
+export const fonts = writable<PlatformFont[]>([]);
 export const sync = writable<OutboxSnapshot>({ actions: [], state: 'idle' });
 const pending = writable<QueuedAction[]>([]);
 export const tenants = derived([tenantsBase, pending], ([b, p]) => overlayTenants(b, p));
@@ -81,6 +84,7 @@ export async function logout() {
   tenantsBase.set([]);
   audit.set([]);
   icons.set([]);
+  fonts.set([]);
 }
 
 export async function loadAll() {
@@ -140,6 +144,94 @@ export async function removeIcon(slug: string) {
     await get(superRepo)!.deleteIcon(slug);
     icons.update((list) => list.filter((x) => x.slug !== slug));
     notify('Icono borrado. Las tiendas que lo usaban muestran el icono por defecto.');
+  } catch (e) {
+    notify(errText(e), 'error');
+  }
+}
+
+export async function loadFonts() {
+  try {
+    fonts.set(await get(superRepo)!.listFonts());
+  } catch (e) {
+    notify(errText(e), 'error');
+  }
+}
+
+export async function addGoogleFont(familyInput: string, category: FontCategory = 'sans'): Promise<boolean> {
+  const family = cleanFontFamily(familyInput);
+  if (!family) {
+    notify('Escribe un nombre válido de fuente (ej. Playfair Display o Montserrat).', 'error');
+    return false;
+  }
+  const url = googleFontCssUrl(family);
+  const id = fontSlug(family);
+  if (!url || !id) {
+    notify('No se pudo validar el nombre de la fuente.', 'error');
+    return false;
+  }
+  try {
+    const saved = await get(superRepo)!.saveFont({
+      id,
+      name: family,
+      family,
+      category,
+      source: 'google',
+      url,
+    });
+    fonts.update((list) => [...list.filter((x) => x.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)));
+    notify(`Fuente «${saved.name}» añadida a la biblioteca.`);
+    return true;
+  } catch (e) {
+    notify(errText(e), 'error');
+    return false;
+  }
+}
+
+export async function uploadFontFiles(files: File[], category: FontCategory = 'sans'): Promise<number> {
+  const r = get(superRepo)!;
+  let savedCount = 0;
+  for (const file of files) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const detected = detectFontFile(file.name, bytes);
+    if (!detected.ok) {
+      notify(`${file.name}: ${detected.error}`, 'error');
+      continue;
+    }
+    const baseName = file.name.replace(/\.(woff2|woff|ttf|otf)$/i, '').replace(/[-_]+/g, ' ').trim();
+    const family = cleanFontFamily(baseName);
+    const id = fontSlug(baseName);
+    if (!family || !id) {
+      notify(`${file.name}: ponle un nombre con letras o números.`, 'error');
+      continue;
+    }
+    try {
+      const saved = await r.saveFont(
+        {
+          id,
+          name: baseName.slice(0, 60) || family,
+          family,
+          category,
+          source: 'file',
+          url: 'https://placeholder.local/font',
+          format: detected.format,
+        },
+        { bytes, mime: detected.mime, fileName: file.name },
+      );
+      fonts.update((list) => [...list.filter((x) => x.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)));
+      savedCount += 1;
+    } catch (e) {
+      notify(`${file.name}: ${errText(e)}`, 'error');
+    }
+  }
+  if (savedCount) notify(savedCount === 1 ? 'Fuente cargada.' : `${savedCount} fuentes cargadas.`);
+  return savedCount;
+}
+
+export async function removeFont(id: string) {
+  try {
+    await get(superRepo)!.deleteFont(id);
+    fonts.update((list) => list.filter((x) => x.id !== id));
+    notify('Fuente eliminada de la plataforma.');
   } catch (e) {
     notify(errText(e), 'error');
   }
