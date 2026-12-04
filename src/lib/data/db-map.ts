@@ -271,11 +271,13 @@ export function sanitizeTheme(raw: unknown, fallback: ThemeConfig): ThemeConfig 
   return out;
 }
 
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export function mergeDeep<T>(a: T, b: unknown): T {
   if (!isObj(a) || !isObj(b)) return (b === undefined ? a : (b as T));
   const out: Row = { ...a };
   for (const [k, v] of Object.entries(b)) {
-    if (v === undefined) continue;
+    if (UNSAFE_KEYS.has(k) || v === undefined) continue;
     out[k] = isObj(out[k]) && isObj(v) ? mergeDeep(out[k], v) : v;
   }
   return out as T;
@@ -322,6 +324,7 @@ export function configFromRows(args: {
   if (!validSections(out.sections)) out.sections = [...defaults.sections];
   // Redes y visuales de categorías: se limpian al leer (enlaces seguros, sin entradas rotas).
   out.about = { ...out.about, socials: normalizeSocials(out.about?.socials) };
+  out.footer = { ...out.footer, socials: normalizeSocials(out.footer?.socials) };
   if (!out.categoryVisuals || typeof out.categoryVisuals !== 'object' || Array.isArray(out.categoryVisuals)) out.categoryVisuals = {};
   if (!validNav(out.nav)) out.nav = structuredClone(defaults.nav);
   out.slug = slug;

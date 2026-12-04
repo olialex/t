@@ -6,9 +6,13 @@
   import { cleanSeo, getSeoGenerator, imageAlts } from '../../lib/seo-assistant.ts';
   import { autoProductDescription, titleWith } from '../../lib/seo.ts';
   import { makeUrls, storeBase } from '../../lib/urls.ts';
+  import { stableJson } from '../../lib/sync/held.ts';
   import Sheet from './Sheet.svelte';
+  import ConfirmDialog from './ConfirmDialog.svelte';
   import SeoFields from './SeoFields.svelte';
   import ImageUploader from './ImageUploader.svelte';
+  import PhotoAssist from './PhotoAssist.svelte';
+  import type { DraftPatch } from '../../lib/ai/product-photo.ts';
 
   let { product, open = $bindable(false) }: { product: AdminProduct | 'new' | null; open: boolean } = $props();
 
@@ -19,6 +23,11 @@
   let tracked = $state(true);
   let showErrors = $state(false);
   let busy = $state(false);
+  let confirmOpen = $state(false);
+  // «Sin guardar»: se compara el formulario con cómo estaba al abrirlo.
+  let baseline = $state('');
+  const formState = () => stableJson({ d: $state.snapshot(draft), priceText, oldPriceText, stockText, tracked });
+  const dirty = $derived(open && baseline !== '' && formState() !== baseline);
 
   // Cada vez que se abre, se carga el producto (o uno vacío).
   // untrack: solo reaccionamos a "open"; si llega un cambio en vivo mientras editas, NO se pierde tu borrador.
@@ -32,6 +41,7 @@
       tracked = base.stock !== null;
       stockText = base.stock === null ? '' : String(base.stock);
       showErrors = false;
+      baseline = formState();
     });
   });
 
@@ -56,11 +66,13 @@
     busy = false;
     if (saved) open = false;
   }
-  async function remove() {
-    if (product && product !== 'new' && confirm(`¿Eliminar "${product.name}"? Esta acción no se puede deshacer.`)) {
-      await deleteProducts([product.id]);
-      open = false;
-    }
+  function askRemove() {
+    if (product && product !== 'new') confirmOpen = true;
+  }
+  async function doRemove() {
+    if (!product || product === 'new') return;
+    await deleteProducts([product.id]);
+    open = false;
   }
   const err = (k: keyof typeof parsed.errors) => (showErrors ? parsed.errors[k] : undefined);
 
@@ -88,12 +100,23 @@
     return result;
   }
 
+  // La IA solo rellena campos vacíos (ver PhotoAssist/mergeIntoDraft); aquí se aplican al formulario.
+  function applyAi(p: DraftPatch) {
+    const { price, seo, ...rest } = p;
+    Object.assign(draft, rest);
+    if (seo) draft.seo = cleanSeo(seo);
+    if (price !== undefined) priceText = String(price);
+  }
+
   function addOption() { draft.options = [...draft.options, { name: '', values: [] }]; }
 </script>
 
-<Sheet bind:open title={product === 'new' ? 'Nuevo producto' : 'Editar producto'}>
+<Sheet bind:open {dirty} onsave={save} title={product === 'new' ? 'Nuevo producto' : 'Editar producto'}>
   {#snippet children()}
     <form id="pform" onsubmit={(e) => { e.preventDefault(); void save(); }} novalidate>
+      {#if $allowed('photo_ai')}
+        <PhotoAssist bind:images={draft.images} current={{ name: draft.name, subtitle: draft.subtitle, description: draft.description, categoryId: draft.categoryId, price: parsePrice(priceText) ?? NaN, options: draft.options, seo: draft.seo }} onapply={applyAi} />
+      {/if}
       <div class="field">
         <label for="p-name">Nombre</label>
         <input id="p-name" type="text" bind:value={draft.name} aria-invalid={!!err('name')} aria-describedby={err('name') ? 'e-name' : undefined} />
@@ -180,7 +203,17 @@
                 <button type="button" class="btn danger sm" onclick={() => (draft.options = draft.options.filter((_, k) => k !== i))}>Quitar</button>
               </div>
               <input type="text" aria-label={`Valores de ${opt.name || 'la opción'}, separados por coma`} value={opt.values.map((v) => v.label).join(', ')}
-                onchange={(e) => (opt.values = e.currentTarget.value.split(',').map((s) => s.trim()).filter(Boolean).map((label) => ({ label })))}
+                onchange={(e) => {
+                  const byLabel = new Map(opt.values.map((v) => [v.label.trim().toLowerCase(), v.hex]));
+                  opt.values = e.currentTarget.value
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                    .map((label) => {
+                      const hex = byLabel.get(label.toLowerCase());
+                      return hex ? { label, hex } : { label };
+                    });
+                }}
                 placeholder="S, M, L" />
               <span class="hint">Separa los valores con coma. Si el producto no tiene opciones, no hace falta nada aquí.</span>
             </div>
@@ -190,9 +223,19 @@
       </details>
     </form>
   {/snippet}
-  {#snippet footer()}
-    {#if product && product !== 'new'}<button class="btn danger" type="button" onclick={remove} style="margin-right:auto">Eliminar</button>{/if}
-    <button class="btn ghost" type="button" onclick={() => (open = false)}>Cancelar</button>
+  {#snippet footer(close)}
+    {#if product && product !== 'new'}<button class="btn danger" type="button" onclick={askRemove} style="margin-right:auto">Eliminar</button>{/if}
+    <button class="btn ghost" type="button" onclick={close}>Cancelar</button>
     <button class="btn" type="submit" form="pform" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button>
   {/snippet}
 </Sheet>
+
+{#if product && product !== 'new'}
+  <ConfirmDialog
+    bind:open={confirmOpen}
+    title="Eliminar producto"
+    message={`¿Eliminar "${product.name}"? Esta acción no se puede deshacer.`}
+    confirmLabel="Eliminar"
+    onconfirm={doRemove}
+  />
+{/if}

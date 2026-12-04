@@ -1,6 +1,6 @@
 ---
 import type { BannerConfig } from '../types.ts';
-import { makeUrls } from '../lib/urls.ts';
+import { makeUrls, safeCssBgUrl } from '../lib/urls.ts';
 
 interface Props {
   banner: BannerConfig;
@@ -8,11 +8,12 @@ interface Props {
 }
 const { banner, base } = Astro.props;
 const urls = makeUrls(base);
+const bgSrc = safeCssBgUrl(banner.image?.src);
 ---
 
 <section class="section section--tight" data-section="banner" hidden={!banner.enabled} aria-label="Promoción">
   <div class="container">
-    <div class="promo" data-bind-bg="banner.image" style={banner.image?.src ? `background-image:url("${banner.image.src}")` : undefined}>
+    <div class="promo" data-bind-bg="banner.image" style={bgSrc ? `background-image:url("${bgSrc}")` : undefined}>
       <div class="promo-content">
         <p class="promo-title" data-bind="banner.text">{banner.text}</p>
         <p class="promo-sub" data-bind="banner.subtitle" data-hide-empty hidden={!banner.subtitle}>{banner.subtitle}</p>

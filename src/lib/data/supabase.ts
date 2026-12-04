@@ -3,6 +3,7 @@ import { demoStorefront } from './demo.ts';
 import { categoryFromRow, collectionFromRow, configFromRows, productFromRow, type RateInfo } from './db-map.ts';
 import { toStorefrontProduct } from '../products-admin.ts';
 import { usedLibSlugs } from '../svg.ts';
+import { readEnv } from '../env.ts';
 
 /**
  * ADAPTADOR DE LA TIENDA PÚBLICA CON TU SUPABASE.
@@ -17,8 +18,8 @@ const PAGE = 1000;
 
 /** null = el comercio no existe. Cualquier otro fallo lanza error (no se muestra el demo con datos de otro). */
 export async function fetchStorefront(slug: string): Promise<Storefront | null> {
-  const url = import.meta.env.PUBLIC_SUPABASE_URL;
-  const key = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
+  const url = readEnv('PUBLIC_SUPABASE_URL');
+  const key = readEnv('PUBLIC_SUPABASE_ANON_KEY');
   if (!url || !key) return demoStorefront(slug);
 
   try {
@@ -95,8 +96,8 @@ export async function fetchStorefront(slug: string): Promise<Storefront | null> 
 
 /** Direcciones (slugs) de todas las tiendas: las usa robots.txt para listar sus mapas del sitio. */
 export async function fetchTenantSlugs(): Promise<string[]> {
-  const url = import.meta.env.PUBLIC_SUPABASE_URL;
-  const key = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
+  const url = readEnv('PUBLIC_SUPABASE_URL');
+  const key = readEnv('PUBLIC_SUPABASE_ANON_KEY');
   if (!url || !key) return [];
   const { createClient } = await import('@supabase/supabase-js');
   const db = createClient(url, key, { auth: { persistSession: false } });

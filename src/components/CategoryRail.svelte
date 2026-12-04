@@ -14,8 +14,8 @@
     products,
     initial = 'all',
     base,
-    visuals = {},
-    icons = {},
+    visuals: initialVisuals = {},
+    icons: initialIcons = {},
   }: {
     categories: Category[];
     products: Product[];
@@ -27,6 +27,18 @@
     icons?: Record<string, string>;
   } = $props();
   const urls = $derived(makeUrls(base));
+
+  // Vista previa del panel: la configuración nueva llega por un evento (solo ocurre dentro del iframe de vista previa).
+  let live = $state<{ visuals: Record<string, CategoryVisual>; icons: Record<string, string> } | null>(null);
+  const visuals = $derived(live?.visuals ?? initialVisuals);
+  const icons = $derived(live ? { ...initialIcons, ...live.icons } : initialIcons);
+  onMount(() => {
+    const early = (window as unknown as { __listoCategoryVisuals?: typeof live }).__listoCategoryVisuals;
+    if (early) live = early;
+    const on = (e: Event) => (live = (e as CustomEvent).detail);
+    window.addEventListener('listo:category-visuals', on);
+    return () => window.removeEventListener('listo:category-visuals', on);
+  });
 
   // Solo categorías PADRE: así la fila no se satura aunque haya muchas hijas.
   const parents = $derived(buildCategoryTree(categories, products));
@@ -41,7 +53,7 @@
   interface RailItem { id: string; slug?: string; name: string; icon: string; svg?: string; image?: { src: string; alt: string } }
 
   // Prioridad de cada categoría: foto propia > icono de la biblioteca SVG > icono por nombre > «grid».
-  function visualOf(p: Category): Pick<RailItem, 'icon' | 'svg' | 'image'> {
+  function visualOf(p: Pick<Category, 'id' | 'icon'>): Pick<RailItem, 'icon' | 'svg' | 'image'> {
     const v = visuals[p.id];
     if (v?.image?.src) return { icon: 'grid', image: { src: v.image.thumb ?? v.image.src, alt: v.image.alt || '' } };
     const chosen = v?.icon ?? p.icon;
@@ -109,8 +121,9 @@
       </li>
     {/each}
   </ul>
-  <!-- Solo móvil: lleva al catálogo completo y avisa que hay más categorías. -->
-  <a class="rail-more" href={urls.catalog()} onclick={(e) => select(e, 'all')} aria-label="Ver todas las categorías">
-    Ver más <Icon name="right" size={14} />
+  <!-- Solo móvil: flecha discreta que lleva al catálogo completo y avisa que hay más categorías. -->
+  <a class="rail-more" href={urls.catalog()} onclick={(e) => select(e, 'all')} aria-label="Ver todas las categorías" title="Ver todas las categorías">
+    <span class="sr-only">Ver todas las categorías</span>
+    <Icon name="right" size={16} />
   </a>
 </div>

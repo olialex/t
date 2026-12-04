@@ -13,7 +13,15 @@
   let busy = $state(false);
   const dirty = $derived(stableJson(draft) !== stableJson($config!.assistant));
   const reset = () => (draft = clone($config!.assistant));
-  $effect(() => { void $config; untrack(() => { if (!dirty) reset(); }); });
+  // Tras publicar, el servidor puede devolver la configuración «normalizada» (valores por defecto, orden…). Si la persona
+  // no volvió a editar, se adopta esa versión; así «Publicar» no reaparece.
+  let published: string | null = null;
+  $effect(() => {
+    void $config;
+    untrack(() => {
+      if (!dirty || (published !== null && stableJson(draft) === published)) { reset(); published = null; }
+    });
+  });
 
   const prompt = $derived(buildAssistantPrompt({ ...$config!, assistant: clone(draft) }, $categories, $products.filter((p) => p.active).map(toStorefrontProduct)));
   let showPrompt = $state(false);
@@ -22,7 +30,7 @@
     busy = true;
     const saved = await saveConfig({ ...clone($config!), assistant: clone(draft) });
     busy = false;
-    if (saved) reset();
+    if (saved) { reset(); published = stableJson(draft); }
   }
   // ¿El servidor tiene la clave de Gemini? (solo se pregunta si está activado; la clave nunca viaja al navegador)
   let ai = $state<'checking' | 'ok' | 'missing'>('checking');
@@ -49,7 +57,7 @@
       {:else if ai === 'missing'}
         <div class="card" role="alert" style="border-color:var(--a-warn,#c98a00)">
           <b>Falta conectar la IA.</b>
-          <p class="small" style="margin:4px 0 0">La clave de Gemini es un secreto del servidor: no se escribe aquí. Agrégala como <code>GEMINI_API_KEY</code> en el archivo <code>.dev.vars</code> (en tu computador) y en Cloudflare → Workers &amp; Pages → tu proyecto → Settings → Variables and Secrets. Luego reinicia <code>pnpm dev</code> o vuelve a desplegar.</p>
+          <p class="small" style="margin:4px 0 0">La clave de Gemini es un secreto del servidor: no se escribe aquí. Configura la variable de entorno <code>GEMINI_API_KEY</code> en el servidor (o en el panel de secretos de tu hosting) y reinicia el servidor.</p>
         </div>
       {/if}
     {/if}
@@ -75,14 +83,14 @@
       <div class="card" style="margin-bottom:10px">
         <div class="field"><label for={`fq-${i}`}>Pregunta</label><input id={`fq-${i}`} type="text" bind:value={faq.q} /></div>
         <div class="field"><label for={`fa-${i}`}>Respuesta</label><textarea id={`fa-${i}`} bind:value={faq.a} style="min-height:60px"></textarea></div>
-        <button class="btn danger sm" onclick={() => (draft.faqs = draft.faqs.filter((_, k) => k !== i))}>Quitar</button>
+        <button type="button" class="btn danger sm" onclick={() => (draft.faqs = draft.faqs.filter((_, k) => k !== i))}>Quitar</button>
       </div>
     {/each}
-    <button class="btn ghost sm" onclick={addFaq}>+ Añadir pregunta</button>
+    <button type="button" class="btn ghost sm" onclick={addFaq}>+ Añadir pregunta</button>
   </section>
 
   <section class="card">
-    <div class="row between"><h2>Instrucciones que recibirá la IA</h2><button class="btn ghost sm" aria-expanded={showPrompt} onclick={() => (showPrompt = !showPrompt)}>{showPrompt ? 'Ocultar' : 'Ver'}</button></div>
+    <div class="row between"><h2>Instrucciones que recibirá la IA</h2><button type="button" class="btn ghost sm" aria-expanded={showPrompt} onclick={() => (showPrompt = !showPrompt)}>{showPrompt ? 'Ocultar' : 'Ver'}</button></div>
     {#if showPrompt}<pre style="white-space:pre-wrap;font-size:.8rem;max-height:320px;overflow:auto;background:var(--a-bg);padding:12px;border-radius:8px;margin-top:10px" tabindex="0">{prompt}</pre>{/if}
     <p class="small muted" style="margin-bottom:0">Se genera sola con tus productos y categorías, y se actualiza con cada cambio.</p>
   </section>

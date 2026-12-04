@@ -112,7 +112,7 @@ export function demoStorefront(slug = 'demo'): Storefront {
         cta: { label: 'Ver ofertas', href: '/colecciones/ofertas' },
       },
       assistant: {
-        enabled: false,
+        enabled: true,
         name: 'Asistente',
         welcome: '¡Hola! Soy el asistente virtual de la tienda. ¿Qué estás buscando?',
         tone: 'cercano',

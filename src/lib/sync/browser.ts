@@ -14,7 +14,7 @@ export function attachBrowser(box: Outbox): () => void {
   const off = () => box.setOnline(false);
   const hide = () => { if (document.visibilityState === 'hidden') void box.flush(); };
   const warn = (e: BeforeUnloadEvent) => {
-    if (box.pending.length > 0) { e.preventDefault(); e.returnValue = ''; }
+    if (box.pending.length > 0) e.preventDefault();
   };
   window.addEventListener('online', on);
   window.addEventListener('offline', off);

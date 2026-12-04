@@ -88,3 +88,29 @@ test('permisos: el empleado no ve Equipo ni Colecciones; el dueño sí; el stock
   assert.equal(can({ role: 'staff' }, 'basic', 'products'), true);
   assert.equal(can({ role: 'staff' }, 'basic', 'products_edit'), false);
 });
+
+// ---------- Iconos de categorías: se guardan y llegan a la vista previa ----------
+import { sanitizeConfig } from '../src/lib/plans.ts';
+import { applyConfig } from '../src/lib/preview-bridge.ts';
+import { demoStorefront } from '../src/lib/data/demo.ts';
+
+test('sanitizeConfig conserva categoryVisuals (plan básico y dueño); el empleado no los cambia', () => {
+  const prev = demoStorefront().config;
+  const next: typeof prev = { ...prev, categoryVisuals: { c1: { icon: 'lib:gorra' } } };
+  for (const plan of ['basic', 'premium'] as const) {
+    assert.deepEqual(sanitizeConfig(next, prev, { role: 'owner' }, plan).categoryVisuals, { c1: { icon: 'lib:gorra' } });
+  }
+  assert.notDeepEqual(sanitizeConfig(next, prev, { role: 'staff' }, 'premium').categoryVisuals, { c1: { icon: 'lib:gorra' } });
+});
+
+test('la vista previa avisa a la franja de categorías con un evento', () => {
+  const events: any[] = [];
+  const win: any = { CustomEvent: class { type: string; detail: any; constructor(t: string, o: any) { this.type = t; this.detail = o.detail; } }, dispatchEvent: (e: any) => events.push(e) };
+  const doc: any = { defaultView: win, documentElement: { style: { setProperty() {} }, dataset: {} }, querySelectorAll: () => [], querySelector: () => null };
+  const cfg = { ...demoStorefront().config, categoryVisuals: { c1: { icon: 'lib:gorra' } } };
+  applyConfig(doc, cfg, { gorra: '<svg viewBox="0 0 1 1"><path d="M0 0h1"/></svg>' });
+  assert.equal(events[0].type, 'listo:category-visuals');
+  assert.deepEqual(events[0].detail.visuals, { c1: { icon: 'lib:gorra' } });
+  assert.ok(events[0].detail.icons.gorra.startsWith('<svg'));
+  assert.deepEqual(win.__listoCategoryVisuals, events[0].detail);
+});

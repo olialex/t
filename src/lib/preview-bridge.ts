@@ -1,7 +1,7 @@
 import type { StoreConfig } from '../types.ts';
 import { buildThemeVars, cardStyleOf } from './theme.ts';
 import { splitHighlight } from './format.ts';
-import { makeUrls } from './urls.ts';
+import { makeUrls, safeCssBgUrl } from './urls.ts';
 
 /**
  * PUENTE DE VISTA PREVIA EN VIVO
@@ -18,7 +18,7 @@ import { makeUrls } from './urls.ts';
 export const PREVIEW_SOURCE = 'listo-preview';
 
 export type PreviewMessage =
-  | { source: typeof PREVIEW_SOURCE; type: 'config'; config: StoreConfig }
+  | { source: typeof PREVIEW_SOURCE; type: 'config'; config: StoreConfig; icons?: Record<string, string> }
   | { source: typeof PREVIEW_SOURCE; type: 'focus'; section: string }
   | { source: typeof PREVIEW_SOURCE; type: 'ready' };
 
@@ -41,7 +41,7 @@ function setRich(el: Element, text: string) {
   }
 }
 
-export function applyConfig(doc: Document, config: StoreConfig): void {
+export function applyConfig(doc: Document, config: StoreConfig, icons?: Record<string, string>): void {
   // 1) Tema: variables CSS
   const root = doc.documentElement;
   for (const [key, value] of Object.entries(buildThemeVars(config.theme))) root.style.setProperty(key, value);
@@ -68,7 +68,8 @@ export function applyConfig(doc: Document, config: StoreConfig): void {
   });
   doc.querySelectorAll<HTMLElement>('[data-bind-bg]').forEach((el) => {
     const v = getPath(config, el.dataset.bindBg!) as { src?: string } | undefined;
-    el.style.backgroundImage = v?.src ? `url("${v.src.replace(/"/g, '%22')}")` : '';
+    const bg = safeCssBgUrl(v?.src);
+    el.style.backgroundImage = bg ? `url("${bg}")` : '';
   });
 
   // 2b) Diseño de las cards (CSS lo lee de <html data-card>)
@@ -88,6 +89,14 @@ export function applyConfig(doc: Document, config: StoreConfig): void {
   if (hero) {
     hero.classList.remove('hero--image', 'hero--split');
     hero.classList.add(`hero--${config.hero.layout}`);
+  }
+
+  // 3b) Franja de categorías (isla de Svelte): se le avisa con un evento para que redibuje fotos e iconos
+  const win = doc.defaultView;
+  if (win && typeof win.CustomEvent === 'function') {
+    const detail = { visuals: config.categoryVisuals ?? {}, icons: icons ?? {} };
+    (win as unknown as Record<string, unknown>).__listoCategoryVisuals = detail; // por si la isla aún no se montó
+    win.dispatchEvent(new win.CustomEvent('listo:category-visuals', { detail }));
   }
 
   // 4) Banner activo o no
@@ -120,7 +129,7 @@ export function initPreviewBridge(win: Window): () => void {
       return;
     }
     if (msg.type !== 'config' || !msg.config) return;
-    applyConfig(win.document, msg.config);
+    applyConfig(win.document, msg.config, msg.icons);
   };
   win.addEventListener('message', onMessage);
   win.parent.postMessage({ source: PREVIEW_SOURCE, type: 'ready' } satisfies PreviewMessage, win.location.origin);

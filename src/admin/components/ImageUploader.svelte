@@ -43,7 +43,7 @@
 
 {#if images.length}
   <div class="imgs">
-    {#each images as img, i (img.src)}
+    {#each images as img, i (`${i}:${img.src}`)}
       <figure>
         <img src={img.src} alt={img.alt || `Imagen ${i + 1}`} />
         <button type="button" class="x" aria-label={`Quitar imagen ${i + 1}`} onclick={() => remove(i)}><Icon name="close" size={14} /></button>

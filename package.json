@@ -4,16 +4,19 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "dev": "astro dev",
+    "dev": "astro dev --host 0.0.0.0 --port 3000",
     "build": "astro build",
-    "preview": "astro preview",
+    "start": "node ./dist/server/entry.mjs",
+    "preview": "astro preview --host 0.0.0.0 --port 3000",
     "check": "astro check",
-    "test": "node --test \"tests/*.test.ts\"",
+    "lint": "astro check",
+    "test": "tsx --test \"tests/*.test.ts\"",
     "demo-images": "node scripts/make-demo-images.mjs"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^12.0.0",
+    "@astrojs/node": "^9.0.0",
     "@astrojs/svelte": "^7.0.0",
+    "@google/genai": "^3.7.0",
     "@supabase/supabase-js": "^2.45.0",
     "astro": "^5.0.0",
     "svelte": "^5.0.0"
@@ -21,6 +24,7 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.4",
     "@types/node": "^22.0.0",
+    "tsx": "^4.21.0",
     "typescript": "^5.6.0"
   }
 }

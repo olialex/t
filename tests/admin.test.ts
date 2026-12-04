@@ -52,7 +52,7 @@ test('sanitizeConfig: plan básico solo cambia branding', () => {
   next.theme.accent = '#112233';
   next.theme.radius = 'sharp' as never;
   next.sections = ['about'];
-  next.assistant.enabled = true;
+  next.assistant.enabled = !prev.assistant.enabled;
   next.footer = { ...next.footer };
   const out = sanitizeConfig(next, prev, { role: 'owner' }, 'basic');
   assert.equal(out.name, 'Nuevo nombre');

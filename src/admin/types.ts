@@ -23,6 +23,7 @@ export type Feature =
   | 'appearance_detail' // preset, esquinas, fuente, cards, layout, orden de secciones, about… (premium)
   | 'catalog_edit' // colecciones (crear, editar, borrar)
   | 'team' // añadir y quitar empleados
+  | 'photo_ai' // producto desde fotos con IA
   | 'settings' // WhatsApp, tasa, entregas, SEO
   | 'assistant'; // asistente de IA (premium)
 

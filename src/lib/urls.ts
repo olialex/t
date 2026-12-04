@@ -9,6 +9,8 @@
  * (un texto: "/demo" o "") y cada componente arma sus enlaces con makeUrls(base).
  */
 
+import { readEnv } from './env.ts';
+
 export type UrlMode = 'path' | 'subdomain';
 
 /** Nombres que no puede usar un comercio porque chocan con rutas del sistema. */
@@ -24,8 +26,7 @@ export function isValidTenantSlug(slug: unknown): slug is string {
 
 /** Modo configurado en .env (PUBLIC_URL_MODE). Por defecto "path". */
 export function envUrlMode(): UrlMode {
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  return env?.PUBLIC_URL_MODE === 'subdomain' ? 'subdomain' : 'path';
+  return readEnv('PUBLIC_URL_MODE') === 'subdomain' ? 'subdomain' : 'path';
 }
 
 /** Prefijo de todas las direcciones de un comercio: "/demo" en modo path, "" en modo subdomain. */
@@ -77,9 +78,12 @@ export function makeUrls(base: string): StoreUrls {
     collection: (slug) => `${b}/colecciones/${encodeURIComponent(slug)}`,
     product: (slug) => `${b}/producto/${encodeURIComponent(slug)}`,
     resolve(href) {
-      const h = (href ?? '').trim();
+      const h = (href ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
       if (h === '' || h === '/') return home();
-      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(h)) return h; // https:, mailto:, tel:, //cdn…
+      if (/^\/\//.test(h)) return h; // //cdn…
+      if (/^[a-z][a-z0-9+.-]*:/i.test(h)) {
+        return /^(?:https?:|mailto:|tel:)/i.test(h) ? h : home();
+      }
       if (h.startsWith('#') || h.startsWith('?')) return `${b}${h}` || `/${h}`;
       if (h.startsWith('/')) return `${b}${h.replace(/^\/(?=[#?])/, '')}` || '/';
       return h; // enlace relativo: se deja tal cual
@@ -94,4 +98,17 @@ export function makeUrls(base: string): StoreUrls {
       return `${origin.replace(/\/+$/, '')}${path.startsWith('/') ? path : `/${path}`}`;
     },
   };
+}
+
+/** Limpia una URL para usarla dentro de CSS `background-image:url("…")`. Rechaza esquemas peligrosos o escapes CSS. */
+export function safeCssBgUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const s = raw.replace(/[\u0000-\u001f\u007f\\]/g, '').trim();
+  if (!s) return null;
+  const allowed =
+    /^https?:\/\//i.test(s) ||
+    s.startsWith('/') ||
+    /^data:image\/(?:webp|png|jpeg|jpg|gif|avif);base64,[a-z0-9+/=]+$/i.test(s);
+  if (!allowed || /^\/\//.test(s)) return null;
+  return s.replace(/"/g, '%22').replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29');
 }

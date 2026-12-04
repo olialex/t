@@ -32,14 +32,14 @@
       <h1>Superadmin</h1>
       <span class="spacer"></span>
       <SyncChip snap={$sync} />
-      <button class="btn ghost sm" onclick={refresh} disabled={$loading}>{$loading ? 'Actualizando…' : 'Actualizar'}</button>
-      <button class="btn ghost sm" onclick={logout}>Salir</button>
+      <button type="button" class="btn ghost sm" onclick={refresh} disabled={$loading}>{$loading ? 'Actualizando…' : 'Actualizar'}</button>
+      <button type="button" class="btn ghost sm" onclick={logout}>Salir</button>
     </div>
 
     <div class="pill-tabs" role="group" aria-label="Secciones" style="margin-bottom:14px">
-      <button class="pill" aria-pressed={tab === 'tiendas'} onclick={() => show('tiendas')}>Tiendas · {$tenants.length}</button>
-      <button class="pill" aria-pressed={tab === 'iconos'} onclick={() => show('iconos')}>Iconos</button>
-      <button class="pill" aria-pressed={tab === 'auditoria'} onclick={() => show('auditoria')}>Historial</button>
+      <button type="button" class="pill" aria-pressed={tab === 'tiendas'} onclick={() => show('tiendas')}>Tiendas · {$tenants.length}</button>
+      <button type="button" class="pill" aria-pressed={tab === 'iconos'} onclick={() => show('iconos')}>Iconos</button>
+      <button type="button" class="pill" aria-pressed={tab === 'auditoria'} onclick={() => show('auditoria')}>Historial</button>
     </div>
 
     {#if tab === 'tiendas'}<TenantsView />{:else if tab === 'iconos'}<IconsView />{:else}<AuditView entries={$audit} />{/if}

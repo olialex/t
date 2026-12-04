@@ -178,13 +178,14 @@ test('estado: crear y borrar antes de enviar no toca el servidor', async () => {
 test('estado: plan básico no guarda cambios premium aunque se intenten', async () => {
   await boot();
   const c = structuredClone(get(S.config)!);
+  const wasAssistantEnabled = c.assistant.enabled;
   c.name = 'Mi marca';
   c.theme.radius = 0;
-  c.assistant.enabled = true;
+  c.assistant.enabled = !wasAssistantEnabled;
   const saved = await S.saveConfig(c);
   assert.equal(saved!.name, 'Mi marca');
   assert.notEqual(saved!.theme.radius, 0);
-  assert.equal(saved!.assistant.enabled, false);
+  assert.equal(saved!.assistant.enabled, wasAssistantEnabled);
 });
 
 test('estado: el empleado (staff) no puede cambiar la configuración', async () => {

@@ -112,6 +112,14 @@ dialog.sheet[open] { display: flex; flex-direction: column; }
 .sheet-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 18px; border-top: 1px solid var(--a-line); }
 @media (max-width: 560px) { dialog.sheet { width: 100vw; } }
 
+/* Diálogo de confirmación */
+dialog.confirm-dlg { border: 1px solid var(--a-line); border-radius: var(--a-r); padding: 0; background: var(--a-surface); color: var(--a-text); width: min(420px, calc(100vw - 32px)); max-width: 100%; box-shadow: 0 18px 40px rgb(0 0 0 / .24); }
+dialog.confirm-dlg::backdrop { background: rgb(0 0 0 / .48); }
+dialog.confirm-dlg[open] { display: grid; }
+.confirm-head { padding: 16px 18px 8px; }
+.confirm-body { margin: 0; padding: 0 18px 16px; color: var(--a-muted); line-height: 1.5; }
+.confirm-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 18px; border-top: 1px solid var(--a-line); }
+
 /* Imágenes */
 .drop { display: grid; place-items: center; gap: 4px; text-align: center; min-height: 96px; padding: 12px; border: 2px dashed var(--a-field); border-radius: var(--a-r); cursor: pointer; color: var(--a-muted); }
 .drop:hover, .drop.over { border-color: var(--a-accent); background: var(--a-accent-soft); }
@@ -199,3 +207,11 @@ dialog.sheet[open] { display: flex; flex-direction: column; }
 /* Pantallas táctiles: botones de la barra superior, pestañas y acciones con 44px de alto */
 @media (max-width: 820px) { .topbar .btn.sm, .pill-tabs .pill, .sup-acts .btn.sm, .sup-tools .btn { min-height: 44px; } }
 @media (min-width: 721px) { .sup-cards { display: none; } }
+
+/* Pregunta al cerrar una hoja con cambios sin guardar */
+dialog.sheet { position: fixed; }
+.sheet-ask { position: absolute; inset: 0; display: grid; place-items: center; padding: 18px; background: rgb(0 0 0 / .55); z-index: 5; }
+.sheet-ask-box { width: min(420px, 100%); background: var(--a-surface); border: 1px solid var(--a-line); border-radius: 14px; padding: 18px; box-shadow: 0 10px 30px rgb(0 0 0 / .35); }
+.sheet-ask-box h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.sheet-ask-box p { margin: 0 0 14px; color: var(--a-muted, inherit); }
+.sheet-ask-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }

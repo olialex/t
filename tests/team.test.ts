@@ -26,8 +26,8 @@ function fakeDb(extra: Partial<Record<string, any>> = {}) {
     async createUser(e) { if (extra.failCreate) throw new Error('x'); const id = `bbbbbbbb-bbbb-bbbb-bbbb-${String(users.size).padStart(12, '0')}`; users.set(e, id); log.push('create'); return id; },
     async deleteUser() { log.push('deleteUser'); },
     async setPassword(id) { log.push(`pw:${id}`); },
-    async addStaff(t, id) { if (extra.failAdd) throw new Error('x'); const e = [...users].find(([, v]) => v === id)![0]; members.push({ userId: id, email: e, role: 'staff', createdAt: 'now' }); log.push('add'); },
-    async removeStaff(t, id) { const i = members.findIndex((m) => m.userId === id); if (i >= 0) members.splice(i, 1); log.push('remove'); },
+    async addStaff(_t, id) { if (extra.failAdd) throw new Error('x'); const e = [...users].find(([, v]) => v === id)![0]; members.push({ userId: id, email: e, role: 'staff', createdAt: 'now' }); log.push('add'); },
+    async removeStaff(_t, id) { const i = members.findIndex((m) => m.userId === id); if (i >= 0) members.splice(i, 1); log.push('remove'); },
   };
   return { db, members, log, as: (a: string) => (actor = a) };
 }

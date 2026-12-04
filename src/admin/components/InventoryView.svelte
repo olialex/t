@@ -96,8 +96,8 @@
     <p class="muted small" style="margin:4px 0 0">Ventas de los últimos {report.windowDays} días. Lo disponible = stock − pedidos abiertos por entregar.</p>
   </div>
   <div class="pill-tabs" role="group" aria-label="Vista">
-    <button class="pill" aria-pressed={view === 'tabla'} onclick={() => (view = 'tabla')}>Semáforo</button>
-    <button class="pill" aria-pressed={view === 'conteo'} onclick={() => (view = 'conteo')}>Conteo de hoy</button>
+    <button type="button" class="pill" aria-pressed={view === 'tabla'} onclick={() => (view = 'tabla')}>Semáforo</button>
+    <button type="button" class="pill" aria-pressed={view === 'conteo'} onclick={() => (view = 'conteo')}>Conteo de hoy</button>
   </div>
 </div>
 
@@ -118,7 +118,7 @@
 
   <div class="pill-tabs" role="group" aria-label="Filtrar por estado" style="margin-bottom:10px">
     {#each FILTERS as [id, label, n]}
-      <button class="pill" aria-pressed={filter === id} onclick={() => (filter = id)}>{label} · {n}</button>
+      <button type="button" class="pill" aria-pressed={filter === id} onclick={() => (filter = id)}>{label} · {n}</button>
     {/each}
   </div>
 
@@ -134,7 +134,7 @@
       <option value="B">Clase B · revisar {REVIEW_EVERY.B}</option>
       <option value="C">Clase C · revisar {REVIEW_EVERY.C}</option>
     </select>
-    <button class="btn ghost" onclick={downloadPurchase} disabled={toBuy === 0}>Compra sugerida (CSV){toBuy ? ` · ${toBuy}` : ''}</button>
+    <button type="button" class="btn ghost" onclick={downloadPurchase} disabled={toBuy === 0}>Compra sugerida (CSV){toBuy ? ` · ${toBuy}` : ''}</button>
   </div>
 
   {#if list.length === 0}
@@ -171,9 +171,9 @@
               <td class="right">{r.suggested > 0 ? r.suggested : '—'}</td>
               <td>
                 {#if canEdit && r.active && (r.state === 'out' || r.state === 'critical')}
-                  <button class="btn ghost sm" onclick={() => setActive(r, false)}>Ocultar</button>
+                  <button type="button" class="btn ghost sm" onclick={() => setActive(r, false)}>Ocultar</button>
                 {:else if canEdit && !r.active}
-                  <button class="btn ghost sm" onclick={() => setActive(r, true)}>Mostrar</button>
+                  <button type="button" class="btn ghost sm" onclick={() => setActive(r, true)}>Mostrar</button>
                 {:else}<span class="muted small">{r.active ? 'Visible' : 'Oculto'}</span>{/if}
               </td>
             </tr>
@@ -202,9 +202,9 @@
               <label class="small" for={`ltm-${r.id}`}>Lead time (días)</label>
               <input id={`ltm-${r.id}`} class="cell-input" type="text" inputmode="numeric" value={r.leadTime} onchange={(e) => commitLead(r, e)} />
               {#if r.active && (r.state === 'out' || r.state === 'critical')}
-                <button class="btn ghost sm" onclick={() => setActive(r, false)}>Ocultar en la tienda</button>
+                <button type="button" class="btn ghost sm" onclick={() => setActive(r, false)}>Ocultar en la tienda</button>
               {:else if !r.active}
-                <button class="btn ghost sm" onclick={() => setActive(r, true)}>Mostrar en la tienda</button>
+                <button type="button" class="btn ghost sm" onclick={() => setActive(r, true)}>Mostrar en la tienda</button>
               {/if}
             {/if}
           </div>
@@ -213,7 +213,7 @@
     </div>
 
     {#if list.length > shown}
-      <p style="text-align:center"><button class="btn ghost" onclick={() => (shown += PAGE)}>Ver más ({list.length - shown})</button></p>
+      <p style="text-align:center"><button type="button" class="btn ghost" onclick={() => (shown += PAGE)}>Ver más ({list.length - shown})</button></p>
     {/if}
   {/if}
 
@@ -247,7 +247,7 @@
                   <span class="chip ok">Coincide</span>
                 {:else}
                   <span class="chip warn" role="status">Sistema: {r.stock} · diferencia {n - (r.stock ?? 0) > 0 ? '+' : ''}{n - (r.stock ?? 0)}</span>
-                  {#if canStock}<button class="btn sm" onclick={() => adjustTo(r)}>Ajustar a {n}</button>{/if}
+                  {#if canStock}<button type="button" class="btn sm" onclick={() => adjustTo(r)}>Ajustar a {n}</button>{/if}
                 {/if}
               {/if}
             </div>

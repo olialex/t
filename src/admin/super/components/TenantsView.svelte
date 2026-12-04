@@ -62,16 +62,16 @@
     <a class="btn ghost sm" href={'/admin?t=' + t.slug} target="_blank" rel="noopener" aria-label={`Abrir el panel de ${t.name}`}>Panel</a>
     <a class="btn ghost sm" href={storeUrl(t)} target="_blank" rel="noopener" aria-label={`Ver la tienda ${t.name}`}>Tienda</a>
     {#if t.status === 'active'}
-      <button class="btn danger sm" onclick={() => askSuspend(t)} aria-label={`Suspender ${t.name}`}>Suspender</button>
-      <button class="btn ghost sm" onclick={() => updateTenant(t.id, { status: 'archived' })} aria-label={`Archivar ${t.name}`}>Archivar</button>
+      <button type="button" class="btn danger sm" onclick={() => askSuspend(t)} aria-label={`Suspender ${t.name}`}>Suspender</button>
+      <button type="button" class="btn ghost sm" onclick={() => updateTenant(t.id, { status: 'archived' })} aria-label={`Archivar ${t.name}`}>Archivar</button>
     {:else if t.status === 'suspended'}
-      <button class="btn sm" onclick={() => updateTenant(t.id, { status: 'active' })} aria-label={`Reactivar ${t.name}`}>Reactivar</button>
-      <button class="btn ghost sm" onclick={() => updateTenant(t.id, { status: 'archived' })} aria-label={`Archivar ${t.name}`}>Archivar</button>
+      <button type="button" class="btn sm" onclick={() => updateTenant(t.id, { status: 'active' })} aria-label={`Reactivar ${t.name}`}>Reactivar</button>
+      <button type="button" class="btn ghost sm" onclick={() => updateTenant(t.id, { status: 'archived' })} aria-label={`Archivar ${t.name}`}>Archivar</button>
     {:else}
-      <button class="btn sm" onclick={() => updateTenant(t.id, { status: 'active' })} aria-label={`Restaurar ${t.name}`}>Restaurar</button>
-      <button class="btn danger sm" onclick={() => askDelete(t)} aria-label={`Eliminar para siempre ${t.name}`}>Eliminar</button>
+      <button type="button" class="btn sm" onclick={() => updateTenant(t.id, { status: 'active' })} aria-label={`Restaurar ${t.name}`}>Restaurar</button>
+      <button type="button" class="btn danger sm" onclick={() => askDelete(t)} aria-label={`Eliminar para siempre ${t.name}`}>Eliminar</button>
     {/if}
-    <button class="btn ghost sm" onclick={() => askPassword(t)} aria-label={`Restablecer la contraseña del dueño de ${t.name}`}>Contraseña</button>
+    <button type="button" class="btn ghost sm" onclick={() => askPassword(t)} aria-label={`Restablecer la contraseña del dueño de ${t.name}`}>Contraseña</button>
   </div>
 {/snippet}
 
@@ -98,12 +98,12 @@
     <label class="sr-only" for="t-q">Buscar tienda</label>
     <input id="t-q" type="search" placeholder="Buscar por nombre, dirección o correo…" bind:value={query} />
   </div>
-  <button class="btn" onclick={() => (creating = true)}>Nueva tienda</button>
+  <button type="button" class="btn" onclick={() => (creating = true)}>Nueva tienda</button>
 </div>
 
 <div class="pill-tabs" role="group" aria-label="Filtrar tiendas" style="margin-bottom:12px">
   {#each FILTERS as [id, label]}
-    <button class="pill" aria-pressed={filter === id} onclick={() => (filter = id)}>{label} · {counts[id]}</button>
+    <button type="button" class="pill" aria-pressed={filter === id} onclick={() => (filter = id)}>{label} · {counts[id]}</button>
   {/each}
 </div>
 
@@ -154,7 +154,7 @@
       <label for="s-reason">Motivo (solo lo ves tú)</label>
       <input id="s-reason" type="text" bind:value={reason} placeholder="Ej.: pago pendiente" />
     </div>
-    <div class="row"><button class="btn danger" onclick={confirmSuspend}>Suspender</button><button class="btn ghost" onclick={() => (suspendOpen = false)}>Cancelar</button></div>
+    <div class="row"><button type="button" class="btn danger" onclick={confirmSuspend}>Suspender</button><button type="button" class="btn ghost" onclick={() => (suspendOpen = false)}>Cancelar</button></div>
   {/if}
 </Sheet>
 
@@ -165,7 +165,7 @@
       <label for="d-slug">Escribe <b>{delTarget.slug}</b> para confirmar</label>
       <input id="d-slug" type="text" bind:value={delSlug} autocomplete="off" autocapitalize="none" spellcheck="false" />
     </div>
-    <div class="row"><button class="btn danger" disabled={delBusy || delSlug.trim() !== delTarget.slug} onclick={confirmDelete}>{delBusy ? 'Eliminando…' : 'Eliminar'}</button><button class="btn ghost" onclick={() => (delOpen = false)}>Cancelar</button></div>
+    <div class="row"><button type="button" class="btn danger" disabled={delBusy || delSlug.trim() !== delTarget.slug} onclick={confirmDelete}>{delBusy ? 'Eliminando…' : 'Eliminar'}</button><button type="button" class="btn ghost" onclick={() => (delOpen = false)}>Cancelar</button></div>
   {/if}
 </Sheet>
 
@@ -174,10 +174,10 @@
     {#if pwResult}
       <p>Nueva contraseña temporal para <b>{pwTarget.name}</b>. Envíasela al dueño; la anterior ya no sirve.</p>
       <Credentials owner={pwResult} />
-      <div class="row" style="margin-top:14px"><button class="btn" onclick={() => (pwOpen = false)}>Listo</button></div>
+      <div class="row" style="margin-top:14px"><button type="button" class="btn" onclick={() => (pwOpen = false)}>Listo</button></div>
     {:else}
       <p>Se generará una contraseña temporal nueva para el dueño de <b>{pwTarget.name}</b> ({pwTarget.ownerEmail ?? 'sin correo'}). La actual dejará de funcionar.</p>
-      <div class="row"><button class="btn" disabled={pwBusy} onclick={confirmPassword}>{pwBusy ? 'Generando…' : 'Generar contraseña'}</button><button class="btn ghost" onclick={() => (pwOpen = false)}>Cancelar</button></div>
+      <div class="row"><button type="button" class="btn" disabled={pwBusy} onclick={confirmPassword}>{pwBusy ? 'Generando…' : 'Generar contraseña'}</button><button type="button" class="btn ghost" onclick={() => (pwOpen = false)}>Cancelar</button></div>
     {/if}
   {/if}
 </Sheet>

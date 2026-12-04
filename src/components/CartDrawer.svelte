@@ -6,7 +6,7 @@
   import type { CheckoutConfig, MoneyConfig } from '../types.ts';
   import { cart, changeQty, removeFromCart, clearCart, closePanel, panel } from '../stores/index.ts';
   import { cartMetrics, describeSelections } from '../lib/cart.ts';
-  import { formatPrice, formatSecondary } from '../lib/format.ts';
+  import { formatPrice, formatRateBadge, formatSecondary } from '../lib/format.ts';
   import {
     buildOrderMessage,
     buildWhatsAppUrl,
@@ -95,8 +95,12 @@
       /* sin red: se ignora */
     }
 
-    // 2) Abrimos WhatsApp.
-    window.open(url, '_blank', 'noopener');
+    // 2) Abrimos WhatsApp (en iframes restringidos puede bloquearse; el enlace queda disponible en el paso final).
+    try {
+      window.open(url, '_blank', 'noopener');
+    } catch {
+      /* sin ventana emergente: el cliente puede usar el enlace directo */
+    }
 
     sentUrl = url;
     sentCode = code;
@@ -248,7 +252,7 @@
     </div>
 
     <footer class="dlg-foot">
-      <p class="rate-line"><RateBadge {money} /></p>
+      {#if formatRateBadge(money)}<p class="rate-line"><RateBadge {money} /></p>{/if}
       <dl class="totals">
         <div>
           <dt>Total</dt>

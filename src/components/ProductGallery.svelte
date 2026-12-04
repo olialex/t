@@ -7,12 +7,15 @@
 
   let slide = $state(0);
   const total = $derived(images.length);
-  const go = (delta: number) => (slide = (((slide + delta) % total) + total) % total);
+  const go = (delta: number) => {
+    if (total <= 1) return;
+    slide = (((slide + delta) % total) + total) % total;
+  };
 </script>
 
 <div class="pdp-gallery">
   <div class="pm-viewport pdp-viewport" role="group" aria-roledescription="carrusel" aria-label={`Fotos de ${name}`}>
-    {#each images as photo, i (photo.src)}
+    {#each images as photo, i (`${i}:${photo.src}`)}
       <img
         src={photo.src}
         alt={photo.alt || `${name}, foto ${i + 1}`}
@@ -31,7 +34,7 @@
   </div>
   {#if total > 1}
     <div class="thumbs" role="group" aria-label="Elegir foto">
-      {#each images as photo, i (photo.src)}
+      {#each images as photo, i (`${i}:${photo.src}`)}
         <button type="button" class="thumb" aria-label={`Ver foto ${i + 1} de ${total}`} aria-current={i === slide ? 'true' : undefined} onclick={() => (slide = i)}>
           <img src={photo.src} alt="" width="64" height="64" loading="lazy" decoding="async" />
         </button>

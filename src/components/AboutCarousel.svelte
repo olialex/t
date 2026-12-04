@@ -7,6 +7,7 @@
 
   function go(delta: number) {
     const total = images.length;
+    if (total <= 1) return;
     index = (((index + delta) % total) + total) % total;
   }
 </script>

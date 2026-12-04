@@ -25,7 +25,7 @@
     <h1>Panel de gestión</h1>
     <p class="muted">Entra para administrar tu tienda.</p>
     {#if $repo?.mode === 'local'}
-      <p class="chip accent" style="margin:0 0 12px">Modo demo · contraseña: demo · prueba <b>&nbsp;staff@…&nbsp;</b> para ver el rol empleado</p>
+      <p class="chip accent" style="display:block;border-radius:10px;padding:8px 12px;line-height:1.45;margin:0 0 12px">Modo demo · contraseña: demo · prueba <b>staff@…</b> para ver el rol empleado</p>
     {/if}
     <div class="field">
       <label for="email">Correo</label>
@@ -36,6 +36,6 @@
       <input id="pass" type="password" autocomplete="current-password" bind:value={password} required aria-describedby={error ? 'login-err' : undefined} />
     </div>
     {#if error}<p id="login-err" class="err" role="alert">{error}</p>{/if}
-    <button class="btn" style="width:100%" disabled={busy || !email || !password}>{busy ? 'Entrando…' : 'Entrar'}</button>
+    <button type="submit" class="btn" style="width:100%" disabled={busy || !email || !password}>{busy ? 'Entrando…' : 'Entrar'}</button>
   </form>
 </main>

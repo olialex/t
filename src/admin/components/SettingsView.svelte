@@ -62,7 +62,15 @@
     rateText = String(c.money.secondary?.rate ?? '');
   }
   // Si otra persona cambia los ajustes y tú no has editado nada, se actualiza sola.
-  $effect(() => { void $config; untrack(() => { if (!dirty) reset(); }); });
+  // Tras publicar, el servidor puede devolver la configuración «normalizada» (valores por defecto, orden…). Si la persona
+  // no volvió a editar, se adopta esa versión; así «Publicar» no reaparece.
+  let published: string | null = null;
+  $effect(() => {
+    void $config;
+    untrack(() => {
+      if (!dirty || (published !== null && stableJson(candidate) === published)) { reset(); published = null; }
+    });
+  });
 
   async function save() {
     showErrors = true;
@@ -75,7 +83,7 @@
     c.seo.description = c.seo.description.trim() || (await getSeoGenerator().page(pageInput('home'))).description;
     const saved = await saveConfig(c);
     busy = false;
-    if (saved) reset();
+    if (saved) { reset(); published = stableJson(candidate); }
   }
   // ---- Aviso de la tasa ----
   const rateNote = $derived.by(() => {

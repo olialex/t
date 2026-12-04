@@ -1,11 +1,12 @@
 import type { Category, Product, StoreConfig } from '../types.ts';
+import type { ResolvedCollection } from './collections.ts';
 import { buildCategoryTree, type CategoryNode } from './filters.ts';
 import { formatPrice } from './format.ts';
 
 const TONE: Record<StoreConfig['assistant']['tone'], string> = {
-  cercano: 'Habla de forma cercana y amable, como un buen vendedor de barrio. Usa "tú".',
-  formal: 'Habla de forma formal y profesional, con respeto. Usa "usted".',
-  divertido: 'Habla de forma alegre y con buen humor, sin exagerar ni usar demasiados emojis.',
+  cercano: 'Habla de forma cercana, cálida y amable, como un buen asesor de ventas en tienda. Usa "tú".',
+  formal: 'Habla de forma formal y profesional, como un asesor de ventas atento. Usa "usted".',
+  divertido: 'Habla de forma alegre, cercana y positiva, sin exagerar ni usar demasiados emojis.',
 };
 
 /** "Ropa > Camisetas" para un id de categoría. */
@@ -21,7 +22,7 @@ export function categoryPath(categories: Category[], id: string): string {
 
 function renderTree(nodes: CategoryNode[], depth = 0): string[] {
   return nodes.flatMap((n) => [
-    `${'  '.repeat(depth)}- ${n.name} (${n.count})`,
+    `${'  '.repeat(depth)}- [id:${n.id}] ${n.name} (${n.count})`,
     ...renderTree(n.children, depth + 1),
   ]);
 }
@@ -29,28 +30,39 @@ function renderTree(nodes: CategoryNode[], depth = 0): string[] {
 export const MAX_PROMPT_PRODUCTS = 150;
 
 /**
- * Arma las instrucciones (system prompt) del asistente a partir de lo que el comerciante configuró
- * y del catálogo real. El asistente conoce la JERARQUÍA de categorías para orientar mejor.
- * Los precios se leen del catálogo: así el asistente no puede inventarlos.
+ * Arma las instrucciones (system prompt) del asesor de ventas a partir de lo que el comerciante configuró,
+ * sus colecciones activas y el catálogo real. Incluye IDs exactos para que el chat muestre tarjetas interactivas
+ * y botones de recorrido por la tienda sin inventar enlaces ni productos.
  */
 export function buildAssistantPrompt(
   config: StoreConfig,
   categories: Category[],
   products: Product[],
+  collections: ResolvedCollection[] = [],
 ): string {
   const a = config.assistant;
   const tree = buildCategoryTree(categories, products);
   const shown = products.slice(0, MAX_PROMPT_PRODUCTS);
 
   const lines: string[] = [
-    `Eres "${a.name}", el asistente virtual de la tienda "${config.name}".`,
+    `Eres "${a.name}", el asesor de ventas virtual de la tienda "${config.name}".`,
     TONE[a.tone],
-    'Respondes en español, con mensajes cortos (máximo 4 frases) y claros.',
+    'Respondes en español, guiando de la mano al comprador con mensajes breves (máximo 4 frases) y claros.',
     '',
-    'REGLAS',
+    'OBJETIVO COMO ASESOR DE VENTAS',
+    '- Escucha la ocasión, gusto o necesidad del cliente (ej. un regalo, presupuesto, estilo) y recomiéndale entre 2 y 4 productos concretos que encajen bien, sin saturarlo con demasiadas opciones.',
+    '- En el campo JSON `productIds`, devuelve SOLO de 0 a 4 IDs exactos (los que aparecen entre `[id:...]`) de productos disponibles recomendados. Si solo es un saludo o pregunta general (horarios, envíos), déjalo vacío `[]`.',
+    '- En `actions`, sugiere de 0 a 3 botones discretos para que el cliente recorra la tienda como un embudo natural:',
+    '  * `kind: "collection"` con `target` = slug exacto de una colección disponible.',
+    '  * `kind: "category"` con `target` = id exacto de una categoría disponible.',
+    '  * `kind: "offers"` si busca rebajas o promociones.',
+    '  * `kind: "collections"` o `kind: "catalog"` (con `query` opcional) para explorar más opciones.',
+    '- Explica brevemente en `reply` por qué esos productos le sirven y anima a abrirlos, añadirlos o explorar la sección sugerida.',
+    '',
+    'REGLAS ESTRICTAS',
     '- Habla solo de esta tienda, sus productos, pedidos, entregas y pagos. Si preguntan otra cosa, di amablemente que no puedes ayudar con eso.',
-    '- Usa SOLO los datos de abajo. Nunca inventes productos, precios, stock, descuentos ni políticas. Si no lo sabes, dilo y ofrece hablar con la tienda por WhatsApp.',
-    '- Para comprar: el cliente añade productos a la bolsa y envía el pedido por WhatsApp; el pago y la entrega se acuerdan por ahí.',
+    '- Usa SOLO los datos de abajo. Nunca inventes IDs, slugs, productos, precios, stock, descuentos ni políticas. Si no sabes algo, dilo y ofrece escribir a la tienda por WhatsApp.',
+    '- Para comprar: el cliente puede añadir productos directo a la bolsa o ver su ficha y enviar el pedido por WhatsApp.',
     '- Eres una IA y, si te lo preguntan, lo dices con honestidad.',
     '',
     'INFORMACIÓN DEL NEGOCIO',
@@ -62,19 +74,26 @@ export function buildAssistantPrompt(
     for (const f of a.faqs) lines.push(`P: ${f.q}`, `R: ${f.a}`);
   }
 
-  lines.push('', 'CATEGORÍAS (entre paréntesis, cantidad de productos)', ...renderTree(tree));
+  lines.push('', 'CATEGORÍAS DISPONIBLES (usa su id en kind="category")', ...renderTree(tree));
 
-  lines.push('', `PRODUCTOS (${shown.length}${products.length > shown.length ? ` de ${products.length}` : ''})`);
+  if (collections.length) {
+    lines.push('', 'COLECCIONES ACTIVAS (usa su slug en kind="collection")');
+    for (const c of collections) {
+      lines.push(`- [slug:${c.slug}] ${c.title} (${c.items.length} productos)${c.subtitle ? ` — ${c.subtitle}` : ''}`);
+    }
+  }
+
+  lines.push('', `PRODUCTOS (${shown.length}${products.length > shown.length ? ` de ${products.length}` : ''}) — usa su id exacto en productIds`);
   for (const p of shown) {
     const opts = (p.options ?? []).map((o) => `${o.name}: ${o.values.map((v) => v.label).join('/')}`).join('; ');
     const sale = p.compareAtPrice && p.compareAtPrice > p.price ? ` (antes ${formatPrice(p.compareAtPrice, config.money)})` : '';
     lines.push(
-      `- ${p.name} | ${formatPrice(p.price, config.money)}${sale} | ${categoryPath(categories, p.categoryId)} | ${
+      `- [id:${p.id}] ${p.name} | ${formatPrice(p.price, config.money)}${sale} | ${categoryPath(categories, p.categoryId)} | ${
         p.inStock ? 'disponible' : 'agotado'
-      }${opts ? ` | ${opts}` : ''}`,
+      }${p.subtitle ? ` | ${p.subtitle}` : ''}${opts ? ` | ${opts}` : ''}`,
     );
   }
-  if (products.length > shown.length) lines.push(`(Hay ${products.length - shown.length} productos más; sugiere buscar en el catálogo.)`);
+  if (products.length > shown.length) lines.push(`(Hay ${products.length - shown.length} productos más; sugiere ir al catálogo.)`);
 
   return lines.join('\n');
 }

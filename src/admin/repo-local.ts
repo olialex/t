@@ -1,5 +1,5 @@
 import type {
-  AdminProduct, ChangeEvent, Connection, Order, OrderStatus, ProductDraft, ProductPatch, Session, TenantInfo,
+  AdminProduct, ChangeEvent, Connection, Order, OrderStatus, ProductPatch, Session, TenantInfo,
 } from './types.ts';
 import type { TeamMember } from '../lib/server/team-api.ts';
 import type { Category, Collection, StoreConfig, Storefront } from '../types.ts';
@@ -250,6 +250,16 @@ export function createLocalRepo(opts: LocalOptions): AdminRepo {
       save();
     },
 
+    async aiProductFromPhotos() {
+      await wait();
+      return {
+        product: { name: 'Camisa manga larga (demo)', subtitle: 'Fresca y lista para cualquier día', description: 'Una camisa de manga larga que se ve bien desde que te la pones: corte limpio y un color fácil de combinar.\n\nIdeal para la oficina o una salida con calma. Datos de ejemplo del modo demo.', seoTitle: 'Camisa de manga larga para hombre', seoDescription: 'Camisa de manga larga cómoda y fácil de combinar. Mira fotos y pide por WhatsApp.', brand: '', model: '', categoryId: '', options: [], price: null, missing: ['talla', 'color', 'precio'], confidence: 0.6 },
+        image: null,
+        warnings: ['Modo demo: la IA real solo funciona con Supabase y GEMINI_API_KEY.'],
+        left: { scans: 99, images: 99 },
+      };
+    },
+
     // Equipo (demo en memoria: no se guarda entre recargas)
     async teamList() { await wait(); return structuredClone(team); },
     async teamAdd(email) {
@@ -323,7 +333,7 @@ export function createLocalRepo(opts: LocalOptions): AdminRepo {
         saved = {
           ...base, id,
           slug: uniqueSlug(draft.slug || draft.name, state.products.flatMap((p) => [p.slug, ...(p.previousSlugs ?? [])])),
-          position: Math.max(0, ...state.products.map((p) => p.position)) + 1,
+          position: opts?.position ?? Math.max(0, ...state.products.map((p) => p.position)) + 1,
           updatedAt: stamp(),
           createdAt: stamp(),
         };
@@ -414,7 +424,11 @@ export function createLocalRepo(opts: LocalOptions): AdminRepo {
       },
       async simulateOrder() {
         const pool = state.products.filter((p) => p.active && (p.stock === null || p.stock > 0));
-        const picks = [pool[Math.floor(now().getTime() / 1000) % pool.length]!, pool[(Math.floor(now().getTime() / 1000) + 3) % pool.length]!];
+        if (pool.length === 0) throw new RepoError('No hay productos activos con stock para simular un pedido.', 'validation');
+        const firstIdx = Math.floor(now().getTime() / 1000) % pool.length;
+        const picks = pool.length === 1
+          ? [pool[0]!]
+          : [pool[firstIdx]!, pool[(firstIdx + (pool.length > 3 ? 3 : 1)) % pool.length]!];
         const items = picks.map((p, i) => ({ productId: p.id, name: p.name, price: p.price, quantity: 1 + i, selections: {} }));
         const order: Order = {
           id: uid(), code: makeOrderCode(), customer: ['Valeria S.', 'Miguel D.', 'Rosa N.'][Math.floor(Math.random() * 3)]!,

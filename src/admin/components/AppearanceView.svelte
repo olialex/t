@@ -5,7 +5,7 @@
   import { PREVIEW_SOURCE } from '../../lib/preview-bridge.ts';
   import { can, sanitizeConfig } from '../../lib/plans.ts';
   import { CARD_STYLES, accessibleAccent, cardStyleOf } from '../../lib/theme.ts';
-  import { config, saveConfig, session, tenant } from '../state.ts';
+  import { config, iconLibrary, saveConfig, session, tenant } from '../state.ts';
   import Icon from '../../components/Icon.svelte';
   import ImageUploader from './ImageUploader.svelte';
   import SectionSettings from './SectionSettings.svelte';
@@ -28,13 +28,21 @@
   const dirty = $derived(stableJson(effective) !== stableJson($config));
 
   const reset = () => (draft = clone($config!));
-  $effect(() => { void $config; untrack(() => { if (!dirty) reset(); }); });
+  // Tras publicar, el servidor puede devolver la configuración «normalizada» (valores por defecto, orden…). Si la persona
+  // no volvió a editar, se adopta esa versión; así «Publicar» no reaparece.
+  let published: string | null = null;
+  $effect(() => {
+    void $config;
+    untrack(() => {
+      if (!dirty || (published !== null && stableJson(effective) === published)) { reset(); published = null; }
+    });
+  });
 
   // ---- Vista previa en vivo: se envía la configuración al iframe en cuanto cambia (sin ir al servidor) ----
   let raf = 0;
   function post() {
     if (!ready || !frame?.contentWindow) return;
-    frame.contentWindow.postMessage({ source: PREVIEW_SOURCE, type: 'config', config: clone(effective) }, location.origin);
+    frame.contentWindow.postMessage({ source: PREVIEW_SOURCE, type: 'config', config: clone(effective), icons: Object.fromEntries($iconLibrary.map((i) => [i.slug, i.svg])) }, location.origin);
   }
   $effect(() => {
     void stableJson(effective); // dependencia profunda
@@ -55,7 +63,7 @@
     busy = true;
     const saved = await saveConfig(clone(draft));
     busy = false;
-    if (saved) reset();
+    if (saved) { reset(); published = stableJson(effective); }
   }
 
   // ---- Utilidades de formulario ----
@@ -198,8 +206,8 @@
     <div class="row between" style="margin-bottom:8px">
       <h2>Vista previa en vivo</h2>
       <div class="pill-tabs" role="group" aria-label="Dispositivo">
-        <button class="pill" aria-pressed={device === 'desktop'} onclick={() => (device = 'desktop')}>Escritorio</button>
-        <button class="pill" aria-pressed={device === 'mobile'} onclick={() => (device = 'mobile')}>Móvil</button>
+        <button type="button" class="pill" aria-pressed={device === 'desktop'} onclick={() => (device = 'desktop')}>Escritorio</button>
+        <button type="button" class="pill" aria-pressed={device === 'mobile'} onclick={() => (device = 'mobile')}>Móvil</button>
       </div>
     </div>
     <div class="frame-wrap" class:mobile={device === 'mobile'}>

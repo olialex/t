@@ -131,9 +131,10 @@ export function buildThemeVars(theme: ThemeConfig): Record<string, string> {
     for (const surface of [palette.bg, palette.surface, accentSoft]) accentInk = ensureContrast(accentInk, surface);
   }
 
+  const baseStack = FONT_STACKS[theme.font] ?? FONT_STACKS.sans;
   const display = theme.googleFont && /^[\w\s-]{2,40}$/.test(theme.googleFont)
-    ? `"${theme.googleFont.trim()}", ${FONT_STACKS[theme.font]}`
-    : FONT_STACKS[theme.font];
+    ? `"${theme.googleFont.trim()}", ${baseStack}`
+    : baseStack;
 
   return {
     '--bg': palette.bg,

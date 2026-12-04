@@ -104,6 +104,7 @@ export function sanitizeCart(raw: unknown): CartItem[] {
     const selections: Selections = {};
     if (e.selections && typeof e.selections === 'object') {
       for (const [k, v] of Object.entries(e.selections as Record<string, unknown>)) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
         if (typeof v === 'string') selections[k] = v;
       }
     }

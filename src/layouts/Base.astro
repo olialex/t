@@ -5,6 +5,7 @@ import type { PageSeo } from '../lib/seo.ts';
 import { cardStyleOf, googleFontHref, themeStyle } from '../lib/theme.ts';
 import { buildWhatsAppUrl } from '../lib/whatsapp.ts';
 import { makeUrls, storeBase } from '../lib/urls.ts';
+import { readEnv } from '../lib/env.ts';
 import Seo from '../components/Seo.astro';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
@@ -29,7 +30,8 @@ const urls = makeUrls(storeBase(config.slug));
 // 60 s y refrescarlo en segundo plano hasta 5 min. El precio en Bs y el stock se retrasan, como máximo, ese minuto.
 Astro.response.headers.set('Cache-Control', preview ? 'no-store' : 'public, max-age=0, s-maxage=60, stale-while-revalidate=300');
 const storageOrigin = (() => {
-  try { return import.meta.env.PUBLIC_SUPABASE_URL ? new URL(import.meta.env.PUBLIC_SUPABASE_URL).origin : ''; } catch { return ''; }
+  const supaUrl = readEnv('PUBLIC_SUPABASE_URL', Astro.locals);
+  try { return supaUrl ? new URL(supaUrl).origin : ''; } catch { return ''; }
 })();
 const hello = buildWhatsAppUrl(config.checkout.phone, `Hola, ${config.name}. Quisiera hacer una consulta.`);
 ---
@@ -67,8 +69,17 @@ const hello = buildWhatsAppUrl(config.checkout.phone, `Hola, ${config.name}. Qui
     <ProductModal client:idle money={config.money} base={urls.base} />
     <Toast client:idle />
     {
-      config.assistant.enabled && config.assistant.showBubble && (
-        <AssistantChat client:idle store={config.slug} name={config.assistant.name} welcome={config.assistant.welcome} faqs={config.assistant.faqs} whatsappUrl={hello} />
+      !preview && config.assistant.enabled && config.assistant.showBubble && (
+        <AssistantChat
+          client:idle
+          store={config.slug}
+          name={config.assistant.name}
+          welcome={config.assistant.welcome}
+          faqs={config.assistant.faqs}
+          whatsappUrl={hello}
+          money={config.money}
+          base={urls.base}
+        />
       )
     }
     <script>

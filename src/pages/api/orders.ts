@@ -1,5 +1,7 @@
 import type { APIRoute } from 'astro';
 import { packNotes } from '../../lib/data/db-map.ts';
+import { readEnv } from '../../lib/env.ts';
+import { apiJson, readJsonBody } from '../../lib/server/http.ts';
 
 /**
  * REGISTRO DEL PEDIDO (opcional).
@@ -18,16 +20,10 @@ interface OrderBody {
   items?: unknown;
 }
 
-const json = (data: unknown, status = 200) =>
-  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
-
-export const POST: APIRoute = async ({ request }) => {
-  let body: OrderBody;
-  try {
-    body = (await request.json()) as OrderBody;
-  } catch {
-    return json({ ok: false, error: 'JSON inválido' }, 400);
-  }
+export const POST: APIRoute = async ({ request, locals }) => {
+  const parsed = await readJsonBody(request);
+  if (!parsed.ok) return apiJson({ ok: false, error: 'JSON inválido' }, 400);
+  const body = (parsed.data && typeof parsed.data === 'object' ? parsed.data : {}) as OrderBody;
 
   const code = typeof body.code === 'string' && /^[A-Z0-9]{6}$/.test(body.code) ? body.code : null;
   const store = typeof body.store === 'string' ? body.store.slice(0, 60) : '';
@@ -48,14 +44,14 @@ export const POST: APIRoute = async ({ request }) => {
   });
 
   if (!code || !store || customer.length < 2 || items.length === 0) {
-    return json({ ok: false, error: 'Datos incompletos' }, 422);
+    return apiJson({ ok: false, error: 'Datos incompletos' }, 422);
   }
 
-  const url = import.meta.env.PUBLIC_SUPABASE_URL;
-  const key = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
+  const url = readEnv('PUBLIC_SUPABASE_URL', locals);
+  const key = readEnv('PUBLIC_SUPABASE_ANON_KEY', locals);
   if (!url || !key) {
     // Modo demo: no hay base de datos, pero respondemos bien para no mostrar errores.
-    return json({ ok: true, recorded: false });
+    return apiJson({ ok: true, recorded: false });
   }
 
   try {
@@ -75,11 +71,11 @@ export const POST: APIRoute = async ({ request }) => {
     if (error) {
       // Con `code` = la base rechazó el pedido (tienda inactiva, producto agotado…): no se reintenta.
       console.error('[orders] rechazado:', error.message);
-      return json({ ok: false, error: error.message.slice(0, 120) }, error.code ? 422 : 502);
+      return apiJson({ ok: false, error: error.message.slice(0, 120) }, error.code ? 422 : 502);
     }
-    return json({ ok: true, recorded: true, code: (data as { public_code?: string } | null)?.public_code ?? code });
+    return apiJson({ ok: true, recorded: true, code: (data as { public_code?: string } | null)?.public_code ?? code });
   } catch (error) {
     console.error('[orders] no se pudo registrar:', error);
-    return json({ ok: false, error: 'No se pudo registrar' }, 502);
+    return apiJson({ ok: false, error: 'No se pudo registrar' }, 502);
   }
 };

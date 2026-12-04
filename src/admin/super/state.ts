@@ -7,6 +7,7 @@ import { attachBrowser, browserStorage, classifyRepoError } from '../../lib/sync
 import { createSuperLocalRepo } from './repo-local.ts';
 import { mergeTenant, overlayTenants, tenantKey } from './sync-actions.ts';
 import type { CreatedTenant, OwnerCredentials, SuperRepo, SuperSession } from './types.ts';
+import { readEnv } from '../../lib/env.ts';
 
 /**
  * ESTADO DEL PANEL DE SUPERADMIN. Misma regla que el panel de tienda:
@@ -42,10 +43,11 @@ let outbox: Outbox | null = null;
 let teardown: (() => void) | null = null;
 
 export async function createRepo(): Promise<SuperRepo> {
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
-  if (env.PUBLIC_SUPABASE_URL && env.PUBLIC_SUPABASE_ANON_KEY) {
+  const url = readEnv('PUBLIC_SUPABASE_URL');
+  const anonKey = readEnv('PUBLIC_SUPABASE_ANON_KEY');
+  if (url && anonKey) {
     const { createSuperSupabaseRepo } = await import('./repo-supabase.ts');
-    return createSuperSupabaseRepo({ url: env.PUBLIC_SUPABASE_URL, anonKey: env.PUBLIC_SUPABASE_ANON_KEY });
+    return createSuperSupabaseRepo({ url, anonKey });
   }
   return createSuperLocalRepo({ storage: localStorage, latency: 120 });
 }

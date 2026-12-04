@@ -13,6 +13,7 @@ import { attachBrowser, browserStorage, classifyRepoError } from '../lib/sync/br
 import { isRedundant, stableJson, type Held } from '../lib/sync/held.ts';
 import { keyOf, mergePanel, overlayConfig, overlayOrders, overlayProducts, type ImportPayload, type SavePayload } from './sync-actions.ts';
 import { isValidTenantSlug } from '../lib/urls.ts';
+import { readEnv } from '../lib/env.ts';
 
 /**
  * ESTADO DEL PANEL (compartido por todas las pantallas)
@@ -94,13 +95,14 @@ function chosenTenant(envSlug: string | undefined): string {
 }
 
 export async function createRepo(): Promise<AdminRepo> {
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
-  if (env.PUBLIC_SUPABASE_URL && env.PUBLIC_SUPABASE_ANON_KEY) {
+  const url = readEnv('PUBLIC_SUPABASE_URL');
+  const anonKey = readEnv('PUBLIC_SUPABASE_ANON_KEY');
+  if (url && anonKey) {
     const { createSupabaseRepo } = await import('./repo-supabase.ts');
     return createSupabaseRepo({
-      url: env.PUBLIC_SUPABASE_URL,
-      anonKey: env.PUBLIC_SUPABASE_ANON_KEY,
-      tenantSlug: chosenTenant(env.PUBLIC_TENANT_SLUG),
+      url,
+      anonKey,
+      tenantSlug: chosenTenant(readEnv('PUBLIC_TENANT_SLUG')),
     });
   }
   const bus = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('listo-admin-demo') : undefined;
@@ -147,11 +149,16 @@ export async function logout() {
   stopOutbox();
   await get(repo)?.signOut();
   session.set(null);
+  tenant.set(null);
   productsBase.set([]);
   ordersBase.set([]);
   configBase.set(null);
+  categories.set([]);
   collections.set([]);
+  iconLibrary.set([]);
   held.set([]);
+  unseenOrders.set(0);
+  connection.set('connecting');
   countedOrders.clear();
 }
 

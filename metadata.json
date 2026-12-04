@@ -1,0 +1,6 @@
+{
+  "name": "Tienda Pública",
+  "description": "Plataforma multi-tienda con catálogo, carrito, checkout por WhatsApp, panel de administración y superadmin.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

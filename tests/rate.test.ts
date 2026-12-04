@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-// @ts-expect-error módulo .mjs sin tipos
 import { extractRate, validDateFrom, caracasDate } from '../scripts/rate-lib.mjs';
 import { rateStatus } from '../src/lib/rate.ts';
 

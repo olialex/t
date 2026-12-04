@@ -1,13 +1,21 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import svelte from '@astrojs/svelte';
-import cloudflare from '@astrojs/cloudflare';
+import node from '@astrojs/node';
 
 // SSR (output "server") porque cada petición debe saber de qué comercio (tenant) es.
-// Si solo quieres probar el demo sin servidor, puedes quitar `adapter` y poner output: 'static'.
 export default defineConfig({
   output: 'server',
-  // platformProxy: en `pnpm dev` lee los secretos del archivo .dev.vars, igual que Cloudflare en producción.
-  adapter: cloudflare({ platformProxy: { enabled: true } }),
+  adapter: node({ mode: 'standalone' }),
   integrations: [svelte()],
+  server: {
+    host: '0.0.0.0',
+    port: 3000,
+  },
+  vite: {
+    server: {
+      hmr: process.env.DISABLE_HMR !== 'true',
+      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+    },
+  },
 });

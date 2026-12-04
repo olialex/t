@@ -2,11 +2,13 @@
   /** Biblioteca de iconos SVG de la plataforma. Solo el super admin sube y borra; las tiendas los eligen. */
   import { onMount } from 'svelte';
   import Icon from '../../../components/Icon.svelte';
+  import ConfirmDialog from '../../components/ConfirmDialog.svelte';
   import { icons, loadIcons, removeIcon, uploadIcons } from '../state.ts';
 
   let busy = $state(false);
   let over = $state(false);
   let input: HTMLInputElement | undefined = $state();
+  let deleteTarget = $state<{ slug: string; name: string } | null>(null);
 
   onMount(() => void loadIcons());
 
@@ -15,8 +17,11 @@
     busy = true;
     try { await uploadIcons([...files]); } finally { busy = false; if (input) input.value = ''; }
   }
-  function ask(slug: string, name: string) {
-    if (confirm(`¿Borrar el icono «${name}»? Las tiendas que lo usan mostrarán el icono por defecto.`)) void removeIcon(slug);
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    const { slug } = deleteTarget;
+    deleteTarget = null;
+    await removeIcon(slug);
   }
 </script>
 
@@ -44,9 +49,19 @@
         <li class="card" style="padding:10px;text-align:center">
           <div style="display:grid;place-items:center;height:48px"><Icon name="grid" svg={ic.svg} size={32} /></div>
           <p class="small" style="margin:6px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title={ic.name}>{ic.name}</p>
-          <button type="button" class="btn ghost sm" aria-label={`Borrar ${ic.name}`} onclick={() => ask(ic.slug, ic.name)}><Icon name="trash" size={16} />Borrar</button>
+          <button type="button" class="btn ghost sm" aria-label={`Borrar ${ic.name}`} onclick={() => (deleteTarget = { slug: ic.slug, name: ic.name })}><Icon name="trash" size={16} />Borrar</button>
         </li>
       {/each}
     </ul>
   {/if}
 </section>
+
+<ConfirmDialog
+  open={deleteTarget !== null}
+  title="Borrar icono"
+  message={deleteTarget ? `¿Borrar el icono «${deleteTarget.name}»? Las tiendas que lo usan mostrarán el icono por defecto.` : ''}
+  confirmLabel="Borrar"
+  danger
+  onconfirm={confirmDelete}
+  oncancel={() => (deleteTarget = null)}
+/>

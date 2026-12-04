@@ -26,7 +26,7 @@
 </div>
 <div class="pill-tabs" role="group" aria-label="Filtrar pedidos" style="margin-bottom:12px">
   {#each FILTERS as [id, label]}
-    <button class="pill" aria-pressed={filter === id} onclick={() => (filter = id)}>{label} · {counts[id]}</button>
+    <button type="button" class="pill" aria-pressed={filter === id} onclick={() => (filter = id)}>{label} · {counts[id]}</button>
   {/each}
 </div>
 
@@ -35,7 +35,7 @@
 {:else}
   <div class="grid">
     {#each list as o (o.id)}
-      <button class="card" style="text-align:left;cursor:pointer;width:100%" onclick={() => show(o.id)} aria-label={`Pedido ${o.code} de ${o.customer}, ${STATUS_LABEL[o.status]}`}>
+      <button type="button" class="card" style="text-align:left;cursor:pointer;width:100%" onclick={() => show(o.id)} aria-label={`Pedido ${o.code} de ${o.customer}, ${STATUS_LABEL[o.status]}`}>
         <span class="row between">
           <b>#{o.code} · {o.customer}</b>
           <span class={`chip ${tone(o.status)}`}>{STATUS_LABEL[o.status]}</span>
@@ -67,7 +67,7 @@
       <h3 style="margin:16px 0 8px">Cambiar estado</h3>
       <div class="row">
         {#each NEXT_STATUSES[current.status].filter((s) => canMove(current.status, s)) as s}
-          <button class={`btn sm ${s === 'cancelled' ? 'danger' : ''}`} onclick={() => setOrderStatus(current.id, s)}>{ACTION[s]}</button>
+          <button type="button" class={`btn sm ${s === 'cancelled' ? 'danger' : ''}`} onclick={() => setOrderStatus(current.id, s)}>{ACTION[s]}</button>
         {/each}
       </div>
     {:else}<p class="muted">Este pedido ya no existe.</p>{/if}

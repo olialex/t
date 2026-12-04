@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildInventory, cycleCountList, normalizeInventory, purchaseCsv, DEFAULT_INVENTORY, type InvOrder, type InvProduct } from '../src/lib/inventory.ts';
+import { buildRecommendedFeed, sliceDiscoveryFeed } from '../src/lib/collection-discovery.ts';
 
 const now = new Date('2026-12-01T12:00:00Z');
 const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000).toISOString();
@@ -116,7 +117,14 @@ test('CSV de compra: solo lo que hay que comprar, con comillas y BOM', () => {
 });
 
 // ---- Asistente: piezas puras ----
-import { buildGeminiRequest, createLimiter, geminiUrl, parseGeminiResponse, sanitizeTurns, MAX_CHARS, MAX_TURNS, DEFAULT_MODEL } from '../src/lib/ai/gemini.ts';
+import {
+  buildGeminiRequest, createLimiter, geminiUrl, parseGeminiResponse,
+  parseStructuredAssistantReply, resolveAssistantPayload, resolveGeminiModel,
+  sanitizeTurns, toGeminiContents,
+  MAX_CHARS, MAX_TURNS, DEFAULT_MODEL, MAX_RECOMMENDED_PRODUCTS, MAX_FUNNEL_ACTIONS,
+} from '../src/lib/ai/gemini.ts';
+import { demoStorefront } from '../src/lib/data/demo.ts';
+import { resolveCollections } from '../src/lib/collections.ts';
 import { deepClone } from '../src/lib/clone.ts';
 
 test('asistente: sanitizeTurns limpia, recorta y exige que el último mensaje sea del cliente', () => {
@@ -150,10 +158,59 @@ test('asistente: lectura de la respuesta, URL del modelo y límite de frecuencia
   assert.equal(parseGeminiResponse(null).empty, true);
   assert.ok(geminiUrl('gemini-2.5-flash').endsWith('/models/gemini-2.5-flash:generateContent'));
   assert.ok(geminiUrl('../../evil?x=1').includes(`/models/${DEFAULT_MODEL}:`), 'un nombre raro vuelve al modelo por defecto');
+  assert.equal(DEFAULT_MODEL, 'gemini-3.1-flash-lite');
+  assert.equal(resolveGeminiModel(), 'gemini-3.1-flash-lite');
+  assert.equal(resolveGeminiModel('gemini-3.5-flash-lite'), 'gemini-3.1-flash-lite');
+  assert.equal(resolveGeminiModel('3.5-flash-lite'), 'gemini-3.1-flash-lite');
+  assert.equal(resolveGeminiModel('gemini-1.5-flash'), 'gemini-3.1-flash-lite');
+  assert.equal(resolveGeminiModel('models/gemini-3.1-flash-lite'), 'gemini-3.1-flash-lite');
+  const contents = toGeminiContents([{ role: 'user', content: 'hola' }, { role: 'user', content: 'precio' }, { role: 'assistant', content: '$10' }]);
+  assert.deepEqual(contents.map((c) => c.role), ['user', 'model']);
+  assert.equal(contents[0]!.parts[0]!.text, 'hola\nprecio');
   const allow = createLimiter(3, 1000);
   assert.deepEqual([allow('a', 0), allow('a', 1), allow('a', 2), allow('a', 3)], [true, true, true, false]);
   assert.equal(allow('b', 3), true);
   assert.equal(allow('a', 1500), true, 'pasada la ventana vuelve a dejar');
+});
+
+test('asistente: parseStructuredAssistantReply y resolveAssistantPayload validan tarjetas y enlaces reales', () => {
+  const raw = JSON.stringify({
+    reply: 'Para tu mamá te recomiendo estas opciones lindas y útiles.',
+    productIds: ['vela-soja', 'inexistente', 'taza-ceramica', 'manta-tejida', 'crema-manos', 'jabon-artesanal'],
+    actions: [
+      { label: 'Ver regalos', kind: 'collection', target: 'ideas-para-regalar' },
+      { label: 'Ver Hogar', kind: 'category', target: 'hogar' },
+      { label: 'Colección falsa', kind: 'collection', target: 'no-existe' },
+      { label: 'Ver ofertas', kind: 'offers' },
+      { label: 'Ir al catálogo', kind: 'catalog' },
+    ],
+  });
+  const parsed = parseStructuredAssistantReply(raw);
+  assert.equal(parsed.empty, false);
+  assert.equal(parsed.productIds.length, 6);
+
+  const demo = demoStorefront('demo');
+  const collections = resolveCollections({ collections: demo.collections, products: demo.products, config: { home: demo.config.home } });
+  const resolved = resolveAssistantPayload(parsed, {
+    products: demo.products,
+    categories: demo.categories,
+    collections,
+    base: '/demo',
+  });
+
+  assert.equal(resolved.products.length, MAX_RECOMMENDED_PRODUCTS, 'limita para no saturar');
+  assert.deepEqual(resolved.products.map((p) => p.id), ['vela-soja', 'taza-ceramica', 'manta-tejida', 'crema-manos']);
+  assert.equal(resolved.actions.length, MAX_FUNNEL_ACTIONS);
+  assert.deepEqual(resolved.actions.map((a) => a.href), [
+    '/demo/colecciones/ideas-para-regalar',
+    '/demo/catalogo/hogar',
+    '/demo/catalogo?categoria=offers',
+  ]);
+
+  const fallback = parseStructuredAssistantReply('Texto plano sin JSON');
+  assert.equal(fallback.text, 'Texto plano sin JSON');
+  assert.deepEqual(fallback.productIds, []);
+  assert.deepEqual(fallback.actions, []);
 });
 
 test('deepClone copia objetos que structuredClone rechaza (como los proxies de Svelte)', () => {
@@ -162,4 +219,57 @@ test('deepClone copia objetos que structuredClone rechaza (como los proxies de S
   const copy = deepClone(proxied);
   assert.deepEqual(copy, { a: { b: [1, 2] } });
   assert.notEqual(copy.a, proxied.a);
+});
+
+test('collection-discovery: excluye los de la colección y prioriza misma categoría, ofertas y stock', () => {
+  const demo = demoStorefront('demo');
+  const seed = demo.products.find((p) => p.inStock)!;
+  const feed = buildRecommendedFeed([seed], demo.products, demo.categories);
+
+  assert.equal(feed.some((p) => p.id === seed.id), false, 'no duplica productos ya vistos');
+  assert.equal(feed.length, demo.products.length - 1);
+
+  const synthCats = [
+    { id: 'c-parent', slug: 'p', name: 'Padre', parentId: null },
+    { id: 'c-child', slug: 'c', name: 'Hija', parentId: 'c-parent' },
+    { id: 'c-other', slug: 'o', name: 'Otra', parentId: null },
+  ];
+  const mk = (id: string, categoryId: string, over: Record<string, unknown> = {}) => ({
+    id,
+    slug: id,
+    name: id,
+    price: 10,
+    image: { src: '', alt: '' },
+    gallery: [],
+    categoryId,
+    inStock: true,
+    ...over,
+  });
+  const col = [mk('in-col', 'c-child')];
+  const all = [
+    ...col,
+    mk('out-stock', 'c-child', { inStock: false }),
+    mk('other-plain', 'c-other'),
+    mk('other-sale', 'c-other', { compareAtPrice: 15 }),
+    mk('same-cat', 'c-child'),
+    mk('parent-cat', 'c-parent'),
+  ];
+  const ranked = buildRecommendedFeed(col, all, synthCats);
+  assert.deepEqual(
+    ranked.map((p) => p.id),
+    ['same-cat', 'parent-cat', 'other-sale', 'other-plain', 'out-stock'],
+  );
+
+  const allIncluded = buildRecommendedFeed(demo.products, demo.products, demo.categories);
+  assert.deepEqual(allIncluded, [], 'si la colección ya tiene todo el catálogo devuelve vacío');
+});
+
+test('collection-discovery: sliceDiscoveryFeed pagina el scroll infinito y calcula restantes', () => {
+  const items = Array.from({ length: 19 }, (_, i) => ({ id: `p${i + 1}` }));
+  const first = sliceDiscoveryFeed(items, 8, 8);
+  assert.deepEqual([first.shown, first.total, first.remaining, first.hasMore], [8, 19, 11, true]);
+  const second = sliceDiscoveryFeed(items, 16, 8);
+  assert.deepEqual([second.shown, second.total, second.remaining, second.hasMore], [16, 19, 3, true]);
+  const third = sliceDiscoveryFeed(items, 24, 8);
+  assert.deepEqual([third.shown, third.total, third.remaining, third.hasMore], [19, 19, 0, false]);
 });

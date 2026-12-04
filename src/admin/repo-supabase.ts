@@ -1,9 +1,9 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type {
-  AdminProduct, ChangeEvent, Connection, Order, OrderStatus, ProductDraft, ProductPatch, Session, TenantInfo,
+  AdminProduct, ChangeEvent, Connection, Order, OrderStatus, Session, TenantInfo,
 } from './types.ts';
-import type { Category, Collection, StoreConfig } from '../types.ts';
-import { RepoError, createEmitter, type AdminRepo, type TeamCredentials } from './repo.ts';
+import type { Category, Collection } from '../types.ts';
+import { RepoError, createEmitter, type AdminRepo, type PhotoAssistResult, type TeamCredentials } from './repo.ts';
 import type { TeamMember } from '../lib/server/team-api.ts';
 import { uniqueSlug } from '../lib/products-admin.ts';
 import { applyPatch } from './sync-actions.ts';
@@ -122,12 +122,17 @@ export function createSupabaseRepo(opts: Options): AdminRepo {
 
   /** Equipo: pasa por /api/team (servidor con clave de servicio). Va con tu sesión; el servidor comprueba que seas el dueño. */
   async function teamApi(body: object): Promise<{ members?: TeamMember[]; credentials?: TeamCredentials }> {
+    return authedPost('/api/team', body);
+  }
+
+  /** POST con tu sesión a un endpoint del servidor; el servidor comprueba quién eres y que seas el dueño. */
+  async function authedPost<T = Row>(path: string, body: object): Promise<T> {
     const { data } = await sb.auth.getSession();
     const token = data.session?.access_token;
     if (!token) throw new RepoError('Tu sesión expiró. Entra otra vez.', 'auth');
     let res: Response;
     try {
-      res = await fetch('/api/team', {
+      res = await fetch(path, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
         body: JSON.stringify({ tenantId: await tenantId(), ...body }),
@@ -136,7 +141,7 @@ export function createSupabaseRepo(opts: Options): AdminRepo {
       throw new RepoError('No se pudo conectar con el servidor. Revisa tu conexión.', 'network');
     }
     const json = (await res.json().catch(() => ({}))) as Row;
-    if (res.ok && json.ok) return json;
+    if (res.ok && json.ok) return json as T;
     const code = res.status === 401 ? 'auth' : res.status === 403 ? 'forbidden' : res.status >= 500 ? 'network' : 'validation';
     throw new RepoError(typeof json.error === 'string' ? json.error : 'No se pudo completar la acción.', code);
   }
@@ -278,6 +283,11 @@ export function createSupabaseRepo(opts: Options): AdminRepo {
       if (error) throw explain(error);
     },
 
+    async aiProductFromPhotos(input) {
+      const r = await authedPost<{ product: PhotoAssistResult['product']; image: PhotoAssistResult['image']; warnings: string[]; left: PhotoAssistResult['left'] }>('/api/product-from-photo', input);
+      return { product: r.product, image: r.image ?? null, warnings: r.warnings ?? [], left: r.left };
+    },
+
     async teamList() { return (await teamApi({ action: 'list' })).members ?? []; },
     async teamAdd(email) {
       const r = await teamApi({ action: 'add', email });
@@ -319,7 +329,12 @@ export function createSupabaseRepo(opts: Options): AdminRepo {
       const tid = await tenantId();
       const id = draft.id;
       if (!id) throw new RepoError('Falta el identificador del producto.', 'validation');
-      const slug = draft.slug || uniqueSlug(draft.name, []);
+      let slug = draft.slug?.trim();
+      if (!slug) {
+        const { data: rows } = await sb.from('products').select('id, slug').eq('tenant_id', tid);
+        const taken = ((rows ?? []) as Row[]).filter((r) => r.id !== id).map((r) => String(r.slug ?? '')).filter(Boolean);
+        slug = uniqueSlug(draft.name, taken);
+      }
       let base: AdminProduct | null = null;
       if (!o?.create) {
         base = await loadProduct(id);

@@ -32,6 +32,7 @@ export const RULES: Record<Feature, Rule> = {
   appearance_detail: { plans: ['premium'], roles: OWNER },
   catalog_edit: { plans: ALL, roles: OWNER },
   team: { plans: ALL, roles: OWNER },
+  photo_ai: { plans: ['premium'], roles: OWNER },
   settings: { plans: ALL, roles: OWNER },
   assistant: { plans: ['premium'], roles: OWNER },
 };
@@ -144,6 +145,7 @@ export function sanitizeConfig<T extends Config>(
     take('tagline');
     take('logo');
     take('banner');
+    take('categoryVisuals'); // foto o icono de cada categoría (lo puede cambiar cualquier plan)
     out.hero = { ...out.hero, ...deepClone(next.hero), layout: out.hero.layout };
     out.theme = { ...out.theme, accent: next.theme.accent };
     // Básico: puede ocultar (o volver a mostrar) Novedades y Ofertas, pero no elegir otras colecciones.

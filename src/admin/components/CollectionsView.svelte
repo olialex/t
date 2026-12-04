@@ -1,10 +1,12 @@
 <script lang="ts">
   /** Colecciones: crear, renombrar, elegir sus productos y borrar. Se guardan al pulsar «Guardar». */
   import Icon from '../../components/Icon.svelte';
+  import ConfirmDialog from './ConfirmDialog.svelte';
   import { collections, notify, products, repo } from '../state.ts';
   import type { Collection } from '../../types.ts';
 
   let editing = $state<{ id?: string; title: string; productIds: string[] } | null>(null);
+  let deleteTarget = $state<Collection | null>(null);
   let q = $state('');
   let busy = $state(false);
 
@@ -35,12 +37,14 @@
       busy = false;
     }
   }
-  async function remove(c: Collection) {
-    if (!confirm(`¿Borrar la colección «${c.title}»? Los productos no se borran.`)) return;
+  async function confirmRemove() {
+    const c = deleteTarget;
+    if (!c) return;
     try {
       await $repo!.deleteCollection(c.id);
       collections.update((l) => l.filter((x) => x.id !== c.id));
       notify('Colección borrada.');
+      deleteTarget = null;
     } catch (e) {
       notify(e instanceof Error ? e.message : 'No se pudo borrar.', 'error');
     }
@@ -49,7 +53,7 @@
 
 <section aria-labelledby="col-h">
   <div class="topbar"><h1 id="col-h">Colecciones</h1><span class="spacer"></span>
-    {#if !editing}<button class="btn" onclick={() => start()}><Icon name="plus" size={16} />Nueva colección</button>{/if}
+    {#if !editing}<button type="button" class="btn" onclick={() => start()}><Icon name="plus" size={16} />Nueva colección</button>{/if}
   </div>
 
   {#if editing}
@@ -70,8 +74,8 @@
         <p class="small muted">Había productos borrados en esta colección: se quitarán al guardar.</p>
       {/if}
       <div class="row" style="gap:8px">
-        <button class="btn" disabled={busy} onclick={save}>{busy ? 'Guardando…' : 'Guardar'}</button>
-        <button class="btn ghost" disabled={busy} onclick={() => (editing = null)}>Cancelar</button>
+        <button type="button" class="btn" disabled={busy} onclick={save}>{busy ? 'Guardando…' : 'Guardar'}</button>
+        <button type="button" class="btn ghost" disabled={busy} onclick={() => (editing = null)}>Cancelar</button>
       </div>
     </div>
   {:else}
@@ -81,8 +85,8 @@
         <li>
           <span><b>{c.title}</b> <span class="muted small">· {c.productIds.length} productos{c.productIds.length ? ` (${nameOf(c.productIds[0]!)}…)` : ''}</span></span>
           <span class="row" style="gap:4px">
-            <button class="btn ghost sm" onclick={() => start(c)}><Icon name="pencil" size={16} />Editar</button>
-            <button class="btn ghost sm" aria-label={`Borrar ${c.title}`} onclick={() => remove(c)}><Icon name="trash" size={16} /></button>
+            <button type="button" class="btn ghost sm" onclick={() => start(c)}><Icon name="pencil" size={16} />Editar</button>
+            <button type="button" class="btn ghost sm" aria-label={`Borrar ${c.title}`} onclick={() => (deleteTarget = c)}><Icon name="trash" size={16} /></button>
           </span>
         </li>
       {:else}
@@ -91,3 +95,13 @@
     </ul>
   {/if}
 </section>
+
+<ConfirmDialog
+  open={deleteTarget !== null}
+  title="Borrar colección"
+  message={deleteTarget ? `¿Borrar la colección «${deleteTarget.title}»? Los productos no se borran.` : ''}
+  confirmLabel="Borrar"
+  danger
+  onconfirm={confirmRemove}
+  oncancel={() => (deleteTarget = null)}
+/>

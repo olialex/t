@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { DbConflict, type SuperDb } from './tenants-api.ts';
 import type { TeamDb, TeamMember } from './team-api.ts';
+import type { PhotoDb } from './photo-api.ts';
 
 /**
  * CONEXIÓN CON LA CLAVE DE SERVICIO (solo servidor).
@@ -138,6 +139,35 @@ export function createTeamDb(url: string, serviceKey: string): TeamDb {
     },
     async removeStaff(tenantId, userId) {
       fail('tenant_members', (await sb.from('tenant_members').delete().eq('tenant_id', tenantId).eq('user_id', userId).eq('role', 'staff')).error);
+    },
+  };
+}
+
+/** IA de productos desde fotos: plan de IA y cupo mensual de la tienda (ver migración 20261210). */
+export function createPhotoDb(url: string, serviceKey: string): PhotoDb {
+  const sb = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const team = createTeamDb(url, serviceKey);
+  return {
+    async userFromToken(token) {
+      const u = await team.userFromToken(token);
+      return u ? { id: u.id } : null;
+    },
+    isTenantAdmin: (userId, tenantId) => team.isTenantAdmin(userId, tenantId),
+    isPlatformAdmin: (userId) => team.isPlatformAdmin(userId),
+    async aiPlan(tenantId) {
+      const { data, error } = await sb.from('tenants').select('ai_plan').eq('id', tenantId).maybeSingle();
+      if (error) throw new Error(`tenants: ${error.message}`);
+      return data?.ai_plan === 'basic' || data?.ai_plan === 'pro' ? data.ai_plan : 'off';
+    },
+    async usage(tenantId) {
+      const { data, error } = await sb.rpc('ai_photo_usage_get', { p_tenant: tenantId });
+      if (error) throw new Error(`ai_photo_usage_get: ${error.message}`);
+      const row = Array.isArray(data) ? data[0] : data;
+      return { scans: Number(row?.scans) || 0, images: Number(row?.images) || 0 };
+    },
+    async bump(tenantId, images) {
+      const { error } = await sb.rpc('ai_photo_bump', { p_tenant: tenantId, p_images: images });
+      if (error) throw new Error(`ai_photo_bump: ${error.message}`);
     },
   };
 }

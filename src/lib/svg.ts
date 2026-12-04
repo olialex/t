@@ -48,7 +48,7 @@ const fail = (error: string): SvgResult => ({ ok: false, svg: '', error });
 
 export function sanitizeSvg(input: unknown): SvgResult {
   if (typeof input !== 'string') return fail('El archivo no es un SVG.');
-  const raw = input.replace(/^﻿/, '').trim();
+  const raw = input.replace(/^\uFEFF/, '').trim();
   if (!raw) return fail('El archivo está vacío.');
   if (new TextEncoder().encode(raw).length > MAX_SVG_BYTES) return fail('El SVG pesa demasiado (máximo 20 KB). Optimízalo antes de subirlo.');
   if (/<!ENTITY|<!DOCTYPE\s[^>]*\[/i.test(raw)) return fail('El SVG trae definiciones externas que no se permiten.');
@@ -144,7 +144,7 @@ export function sanitizeSvg(input: unknown): SvgResult {
 export function iconSlug(name: string): string {
   return String(name)
     .replace(/\.svg$/i, '')
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
     .slice(0, 40);
 }

@@ -1,4 +1,7 @@
 allowBuilds:
   esbuild: true
+  protobufjs: true
   sharp: true
   workerd: true
+minimumReleaseAgeExclude:
+  - '@google/genai@3.7.0'

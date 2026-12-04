@@ -40,7 +40,10 @@
   const MOBILE_MAX = 10;
   const shown = $derived(products.slice(0, MOBILE_MAX));
   const count = $derived(total ?? products.length);
-  const href = $derived(makeUrls(base).collection(slug));
+  const urls = $derived(makeUrls(base));
+  const href = $derived(urls.collection(slug));
+  const catalogHref = $derived(urls.catalog());
+  const DESKTOP_MAX = 8;
 
   let track: HTMLElement | undefined = $state();
   // Al cargar se asume que hay más para ver; onMount lo corrige midiendo.
@@ -68,7 +71,10 @@
       <h3 id={`shelf-${id}`} class="shelf-title">{title}</h3>
       {#if subtitle}<p class="muted">{subtitle}</p>{/if}
     </div>
-    <a class="link-arrow" {href}>Ver más <span class="sr-only">de {title}</span><Icon name="arrow" size={16} /></a>
+    <a class="link-arrow link-arrow--discreet" {href} aria-label={`Ver más de ${title}`} title={`Ver ${title}`}>
+      <span class="sr-only">Ver más de {title}</span>
+      <Icon name="arrow" size={18} />
+    </a>
   </div>
 
   {#if more && !started}
@@ -81,10 +87,32 @@
     {#each shown as product, i (product.id)}
       <div class="shelf-item"><ProductCard {product} {money} {base} eager={i < 2} /></div>
     {/each}
-    <a class="shelf-end" {href}>
-      <span class="shelf-end-count">{plural(count, 'producto', 'productos')}</span>
+    <div class="shelf-end">
+      <span class="shelf-end-count">
+        {count > shown.length ? `Mostrando ${shown.length} de ${count}` : 'Fin de la colección'}
+      </span>
       <span class="shelf-end-title">{title}</span>
-      <span class="link-arrow">Ver colección <Icon name="arrow" size={16} /></span>
-    </a>
+      <a class="link-arrow shelf-end-cta" {href}>
+        <span>{count > shown.length ? 'Ver colección completa' : 'Ver más sugerencias'}</span>
+        <Icon name="arrow" size={15} />
+      </a>
+      <a class="shelf-end-cat" href={catalogHref}>Ir al catálogo</a>
+    </div>
+  </div>
+
+  <div class="shelf-foot">
+    <span class="muted small">
+      {#if count > DESKTOP_MAX}
+        Mostrando {DESKTOP_MAX} de {plural(count, 'producto', 'productos')} en {title}
+      {:else}
+        Fin de {title} · {plural(count, 'producto', 'productos')}
+      {/if}
+    </span>
+    <div class="shelf-foot-links">
+      <a class="link-arrow" {href}>
+        {count > DESKTOP_MAX ? 'Ver toda la colección' : 'Esto te puede interesar'}
+      </a>
+      <a class="link-arrow link-arrow--muted" href={catalogHref}>Ver catálogo</a>
+    </div>
   </div>
 </section>

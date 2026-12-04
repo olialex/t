@@ -96,7 +96,7 @@
   </section>
 
   <section class="card" aria-labelledby="h-stock">
-    <div class="row between"><h2 id="h-stock">Stock que requiere atención</h2><button class="btn ghost sm" onclick={() => go('inventario')}>Ver inventario</button></div>
+    <div class="row between"><h2 id="h-stock">Stock que requiere atención</h2><button type="button" class="btn ghost sm" onclick={() => go('inventario')}>Ver inventario</button></div>
     {#if risky.length === 0}
       <p class="muted">Todo en orden: ningún producto está por agotarse.</p>
     {:else}

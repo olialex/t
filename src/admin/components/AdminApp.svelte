@@ -57,7 +57,7 @@
     <nav class="side" aria-label="Panel">
       <div class="brand"><span>{$config?.name ?? 'Mi tienda'}</span><span class="chip accent" style="width:fit-content">Plan {$tenant ? PLAN_LABEL[$tenant.plan] : ''}</span></div>
       {#each tabs as t}
-        <button class="nav-item" aria-current={t.id === tab ? 'page' : undefined} onclick={() => go(t.id)}>
+        <button type="button" class="nav-item" aria-current={t.id === tab ? 'page' : undefined} onclick={() => go(t.id)}>
           <Icon name={t.icon} size={20} /><span>{t.label}</span>
           {#if !t.access.allowed}<span class="count chip" title="Plan Premium">★</span>{/if}
           {#if t.id === 'pedidos' && openOrders > 0}<span class="count chip warn">{openOrders}</span>{/if}
@@ -66,7 +66,7 @@
       <div class="side-foot">
         <a class="btn ghost sm" href={storeUrl} target="_blank" rel="noopener">Ver tienda</a>
         <span class="small muted">{$session.email}</span>
-        <button class="btn ghost sm" onclick={logout}>Salir</button>
+        <button type="button" class="btn ghost sm" onclick={logout}>Salir</button>
       </div>
     </nav>
 
@@ -76,16 +76,16 @@
         <span class="spacer"></span>
         <SyncChip snap={$sync} connection={$connection} held={$heldCount} onrefresh={applyHeld} />
         <a class="btn ghost sm" href={storeUrl} target="_blank" rel="noopener" style="display:none" class:show-m={true}>Ver tienda</a>
-        <button class="btn ghost sm" style="display:none" onclick={logout} class:show-m={true}>Salir</button>
+        <button type="button" class="btn ghost sm" style="display:none" onclick={logout} class:show-m={true}>Salir</button>
       </div>
 
       {#if $repo?.demo && $session}
         <details class="card" style="margin-bottom:14px">
           <summary>Herramientas de la demo</summary>
           <div class="row" style="margin-top:10px">
-            <button class="btn ghost sm" onclick={() => $repo?.demo?.simulateOrder()}>Simular pedido nuevo</button>
-            <button class="btn ghost sm" onclick={async () => { await $repo?.demo?.setPlan($tenant?.plan === 'basic' ? 'premium' : 'basic'); location.reload(); }}>Cambiar a plan {$tenant?.plan === 'basic' ? 'Premium' : 'Básico'}</button>
-            <button class="btn ghost sm" onclick={async () => { await $repo?.demo?.reset(); location.reload(); }}>Reiniciar datos</button>
+            <button type="button" class="btn ghost sm" onclick={() => $repo?.demo?.simulateOrder()}>Simular pedido nuevo</button>
+            <button type="button" class="btn ghost sm" onclick={async () => { await $repo?.demo?.setPlan($tenant?.plan === 'basic' ? 'premium' : 'basic'); location.reload(); }}>Cambiar a plan {$tenant?.plan === 'basic' ? 'Premium' : 'Básico'}</button>
+            <button type="button" class="btn ghost sm" onclick={async () => { await $repo?.demo?.reset(); location.reload(); }}>Reiniciar datos</button>
           </div>
         </details>
       {/if}

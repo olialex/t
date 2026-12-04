@@ -43,7 +43,7 @@
   {#if created}
     <p>La tienda <b>{created.tenant.name}</b> ya está activa.</p>
     <Credentials owner={created.owner} storeUrl={origin + makeUrls(storeBase(created.tenant.slug)).home()} panelUrl={origin + '/admin?t=' + created.tenant.slug} />
-    <div class="row" style="margin-top:14px"><button class="btn" onclick={() => (open = false)}>Listo</button></div>
+    <div class="row" style="margin-top:14px"><button type="button" class="btn" onclick={() => (open = false)}>Listo</button></div>
   {:else}
     <form onsubmit={submit} novalidate id="new-tenant">
       <div class="field">
@@ -69,7 +69,7 @@
         <input id="nt-owner" type="email" bind:value={ownerEmail} autocomplete="off" aria-invalid={!!err('ownerEmail')} aria-describedby="nt-owner-h" />
         <span id="nt-owner-h" class={err('ownerEmail') ? 'err' : 'hint'} role={err('ownerEmail') ? 'alert' : undefined}>{err('ownerEmail') ?? 'Si no tiene cuenta, se crea con una contraseña temporal que verás al terminar.'}</span>
       </div>
-      <div class="row"><button class="btn" disabled={busy}>{busy ? 'Creando…' : 'Crear tienda'}</button><button class="btn ghost" type="button" onclick={() => (open = false)}>Cancelar</button></div>
+      <div class="row"><button type="submit" class="btn" disabled={busy}>{busy ? 'Creando…' : 'Crear tienda'}</button><button class="btn ghost" type="button" onclick={() => (open = false)}>Cancelar</button></div>
     </form>
   {/if}
 </Sheet>

@@ -1,7 +1,21 @@
 import type { LibraryIcon } from '../lib/svg.ts';
 import type { TeamMember } from '../lib/server/team-api.ts';
+import type { ExtractedProduct, PhotoInput } from '../lib/ai/product-photo.ts';
 
 export interface TeamCredentials { email: string; password: string }
+
+export interface PhotoAssistInput {
+  photos: PhotoInput[];
+  hint: string;
+  cleanBackground: boolean;
+  categories: { id: string; name: string }[];
+}
+export interface PhotoAssistResult {
+  product: ExtractedProduct;
+  image: PhotoInput | null;
+  warnings: string[];
+  left: { scans: number; images: number };
+}
 import type {
   AdminProduct, ChangeEvent, Connection, Order, OrderStatus, ProductDraft, ProductPatch,
   Session, TenantInfo, Unsubscribe,
@@ -39,6 +53,9 @@ export interface AdminRepo {
   /** Crea o edita una colección (nombre y productos). Sin `id` = crea. */
   saveCollection(c: { id?: string; title: string; productIds: string[] }): Promise<Collection>;
   deleteCollection(id: string): Promise<void>;
+
+  /** IA: lee las fotos (producto/etiqueta) y devuelve datos para el editor y, si el plan lo permite, la foto en fondo blanco. */
+  aiProductFromPhotos(input: PhotoAssistInput): Promise<PhotoAssistResult>;
 
   // Equipo (solo el dueño). Las contraseñas temporales se muestran una sola vez.
   teamList(): Promise<TeamMember[]>;

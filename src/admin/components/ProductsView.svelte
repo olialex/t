@@ -7,6 +7,7 @@
   import Icon from '../../components/Icon.svelte';
   import ProductEditor from './ProductEditor.svelte';
   import ImportSheet from './ImportSheet.svelte';
+  import ConfirmDialog from './ConfirmDialog.svelte';
 
   const PAGE = 40;
   let query = $state('');
@@ -21,6 +22,7 @@
   let bulkPercent = $state('');
   let bulkStock = $state('');
   let bulkCategory = $state('');
+  let confirmBulkDelete = $state(false);
 
   const catName = $derived(new Map($categories.map((c) => [c.id, c.name])));
   const canEdit = $derived($allowed('products_edit'));
@@ -81,8 +83,10 @@
     await bulk({ kind: 'stock-add', amount: n });
     bulkStock = '';
   }
-  async function removeSelected() {
-    if (!confirm(`¿Eliminar ${selected.length} producto(s)? No se puede deshacer.`)) return;
+  function askRemoveSelected() {
+    if (selected.length > 0) confirmBulkDelete = true;
+  }
+  async function doRemoveSelected() {
     const ids = [...selected];
     selected = [];
     await deleteProducts(ids);
@@ -111,31 +115,31 @@
     </select>
   </div>
   <div class="row" style="gap:8px">
-    {#if canEdit}<button class="btn ghost" onclick={() => (importOpen = true)}>Importar CSV</button>{/if}
-    <button class="btn" onclick={() => open('new')}><Icon name="plus" size={18} />Nuevo producto</button>
+    {#if canEdit}<button type="button" class="btn ghost" onclick={() => (importOpen = true)}>Importar CSV</button>{/if}
+    <button type="button" class="btn" onclick={() => open('new')}><Icon name="plus" size={18} />Nuevo producto</button>
   </div>
 </div>
 
 <div class="pill-tabs" role="group" aria-label="Filtrar por estado" style="margin-bottom:12px">
   {#each [['all', 'Todos'], ['low', 'Poco stock'], ['out', 'Agotados'], ['inactive', 'Ocultos']] as [id, label]}
-    <button class="pill" aria-pressed={filter === id} onclick={() => (filter = id as StockFilter)}>{label} · {counts[id as StockFilter]}</button>
+    <button type="button" class="pill" aria-pressed={filter === id} onclick={() => (filter = id as StockFilter)}>{label} · {counts[id as StockFilter]}</button>
   {/each}
 </div>
 
 {#if selected.length > 0}
   <div class="bulkbar" role="region" aria-label="Acciones para los seleccionados">
     <b>{selected.length} seleccionado{selected.length === 1 ? '' : 's'}</b>
-    <button class="btn sm" onclick={() => bulk({ kind: 'activate', value: true })}>Mostrar</button>
-    <button class="btn sm" onclick={() => bulk({ kind: 'activate', value: false })}>Ocultar</button>
-    <span class="row" style="gap:4px"><label class="sr-only" for="bs">Sumar stock</label><input id="bs" type="text" inputmode="numeric" placeholder="+ stock" bind:value={bulkStock} style="width:84px" /><button class="btn sm" onclick={applyStockAdd}>Aplicar</button></span>
+    <button type="button" class="btn sm" onclick={() => bulk({ kind: 'activate', value: true })}>Mostrar</button>
+    <button type="button" class="btn sm" onclick={() => bulk({ kind: 'activate', value: false })}>Ocultar</button>
+    <span class="row" style="gap:4px"><label class="sr-only" for="bs">Sumar stock</label><input id="bs" type="text" inputmode="numeric" placeholder="+ stock" bind:value={bulkStock} style="width:84px" /><button type="button" class="btn sm" onclick={applyStockAdd}>Aplicar</button></span>
     {#if canEdit}
-      <span class="row" style="gap:4px"><label class="sr-only" for="bp">Cambiar precios en porcentaje</label><input id="bp" type="text" inputmode="decimal" placeholder="% precio" bind:value={bulkPercent} style="width:92px" /><button class="btn sm" onclick={applyPercent}>Aplicar</button></span>
+      <span class="row" style="gap:4px"><label class="sr-only" for="bp">Cambiar precios en porcentaje</label><input id="bp" type="text" inputmode="decimal" placeholder="% precio" bind:value={bulkPercent} style="width:92px" /><button type="button" class="btn sm" onclick={applyPercent}>Aplicar</button></span>
       <span class="row" style="gap:4px"><label class="sr-only" for="bc">Mover a categoría</label>
         <select id="bc" bind:value={bulkCategory}><option value="">Mover a…</option>{#each $categories as c}<option value={c.id}>{c.name}</option>{/each}</select>
-        <button class="btn sm" disabled={!bulkCategory} onclick={() => bulk({ kind: 'category', categoryId: bulkCategory })}>Mover</button></span>
-      <button class="btn sm" onclick={removeSelected}>Eliminar</button>
+        <button type="button" class="btn sm" disabled={!bulkCategory} onclick={() => bulk({ kind: 'category', categoryId: bulkCategory })}>Mover</button></span>
+      <button type="button" class="btn sm" onclick={askRemoveSelected}>Eliminar</button>
     {/if}
-    <button class="btn sm" style="margin-left:auto" onclick={() => (selected = [])}>Quitar selección</button>
+    <button type="button" class="btn sm" style="margin-left:auto" onclick={() => (selected = [])}>Quitar selección</button>
   </div>
 {/if}
 
@@ -143,7 +147,7 @@
   <div class="card empty">
     {#if $products.length === 0}
       <p><b>Aún no tienes productos.</b></p>
-      <div class="row" style="justify-content:center"><button class="btn" onclick={() => open('new')}>Crear el primero</button>{#if canEdit}<button class="btn ghost" onclick={() => (importOpen = true)}>Importar desde CSV</button>{/if}</div>
+      <div class="row" style="justify-content:center"><button type="button" class="btn" onclick={() => open('new')}>Crear el primero</button>{#if canEdit}<button type="button" class="btn ghost" onclick={() => (importOpen = true)}>Importar desde CSV</button>{/if}</div>
     {:else}<p>Ningún producto coincide con la búsqueda.</p>{/if}
   </div>
 {:else}
@@ -162,7 +166,7 @@
               <div class="row" style="flex-wrap:nowrap">
                 <img class="thumb" src={p.images[0]?.src ?? ''} alt="" loading="lazy" width="44" height="44" />
                 <div>
-                  <button class="btn ghost sm" style="border:0;padding:0;min-height:44px;text-align:left;font-weight:600" onclick={() => open(p)}>{p.name}</button>
+                  <button type="button" class="btn ghost sm" style="border:0;padding:0;min-height:44px;text-align:left;font-weight:600" onclick={() => open(p)}>{p.name}</button>
                   {#if p.sku}<div class="small muted" style="margin-top:-8px">{p.sku}</div>{/if}
                 </div>
               </div>
@@ -175,13 +179,13 @@
             </td>
             <td>
               {#if p.stock === null}
-                <button class="btn ghost sm" onclick={() => patchProducts([{ id: p.id, patch: { stock: 0 } }])} title="Empezar a controlar el stock">Sin control</button>
+                <button type="button" class="btn ghost sm" onclick={() => patchProducts([{ id: p.id, patch: { stock: 0 } }])} title="Empezar a controlar el stock">Sin control</button>
               {:else}
                 <div class="stepper">
-                  <button class="btn ghost sm icon" aria-label={`Restar 1 al stock de ${p.name}`} onclick={() => step(p, -1)} disabled={p.stock <= 0}><Icon name="minus" size={16} /></button>
+                  <button type="button" class="btn ghost sm icon" aria-label={`Restar 1 al stock de ${p.name}`} onclick={() => step(p, -1)} disabled={p.stock <= 0}><Icon name="minus" size={16} /></button>
                   <label class="sr-only" for={`st-${p.id}`}>Stock de {p.name}</label>
                   <input id={`st-${p.id}`} type="text" inputmode="numeric" value={p.stock} onchange={(e) => commitStock(p, e)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-                  <button class="btn ghost sm icon" aria-label={`Sumar 1 al stock de ${p.name}`} onclick={() => step(p, 1)}><Icon name="plus" size={16} /></button>
+                  <button type="button" class="btn ghost sm icon" aria-label={`Sumar 1 al stock de ${p.name}`} onclick={() => step(p, 1)}><Icon name="plus" size={16} /></button>
                 </div>
                 {#if isOut(p)}<span class="chip bad">Agotado</span>{:else if isLow(p)}<span class="chip warn">Poco</span>{/if}
               {/if}
@@ -199,17 +203,17 @@
       <article class="pcard" class:off={!p.active}>
         <img class="thumb" src={p.images[0]?.src ?? ''} alt="" loading="lazy" width="56" height="56" />
         <div>
-          <button class="btn ghost sm" style="border:0;padding:0;font-weight:600;text-align:left;min-height:32px" onclick={() => open(p)}>{p.name}</button>
+          <button type="button" class="btn ghost sm" style="border:0;padding:0;font-weight:600;text-align:left;min-height:32px" onclick={() => open(p)}>{p.name}</button>
           <div class="small muted">{catName.get(p.categoryId) ?? '—'} · {price(p.price)}</div>
         </div>
         <div class="acts">
           {#if p.stock === null}
-            <button class="btn ghost sm" onclick={() => patchProducts([{ id: p.id, patch: { stock: 0 } }])}>Controlar stock</button>
+            <button type="button" class="btn ghost sm" onclick={() => patchProducts([{ id: p.id, patch: { stock: 0 } }])}>Controlar stock</button>
           {:else}
             <div class="stepper">
-              <button class="btn ghost icon" aria-label={`Restar 1 al stock de ${p.name}`} onclick={() => step(p, -1)} disabled={p.stock <= 0}><Icon name="minus" size={16} /></button>
+              <button type="button" class="btn ghost icon" aria-label={`Restar 1 al stock de ${p.name}`} onclick={() => step(p, -1)} disabled={p.stock <= 0}><Icon name="minus" size={16} /></button>
               <b style="min-width:2ch;text-align:center" aria-label={`Stock: ${p.stock}`}>{p.stock}</b>
-              <button class="btn ghost icon" aria-label={`Sumar 1 al stock de ${p.name}`} onclick={() => step(p, 1)}><Icon name="plus" size={16} /></button>
+              <button type="button" class="btn ghost icon" aria-label={`Sumar 1 al stock de ${p.name}`} onclick={() => step(p, 1)}><Icon name="plus" size={16} /></button>
             </div>
           {/if}
           <label class="switch" style="margin-left:auto"><input type="checkbox" checked={p.active} onchange={(e) => setActive(p, e.currentTarget.checked)} />Visible</label>
@@ -220,10 +224,18 @@
   </div>
 
   {#if list.length > shown}
-    <div class="row" style="justify-content:center;margin-top:14px"><button class="btn ghost" onclick={() => (shown += PAGE)}>Mostrar más ({list.length - shown} restantes)</button></div>
+    <div class="row" style="justify-content:center;margin-top:14px"><button type="button" class="btn ghost" onclick={() => (shown += PAGE)}>Mostrar más ({list.length - shown} restantes)</button></div>
   {/if}
 {/if}
 
 <ProductEditor product={editing} bind:open={editorOpen} />
 
 <ImportSheet bind:open={importOpen} />
+
+<ConfirmDialog
+  bind:open={confirmBulkDelete}
+  title="Eliminar productos"
+  message={`¿Eliminar ${selected.length} producto(s)? No se puede deshacer.`}
+  confirmLabel="Eliminar"
+  onconfirm={doRemoveSelected}
+/>
