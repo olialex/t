@@ -41,3 +41,32 @@ const isCurrent = (href: string) => !href.includes('#') && !href.includes('?') &
     <CartButton client:load storeSlug={config.slug} />
   </div>
 </header>
+
+<script>
+  import { createHeaderScrollState, stepHeaderScroll } from '../lib/header-scroll.ts';
+
+  const root = document.documentElement;
+  const header = document.querySelector<HTMLElement>('.site-header');
+  if (header) {
+    let state = createHeaderScrollState(window.scrollY);
+    let ticking = false;
+
+    const update = () => {
+      ticking = false;
+      if (root.classList.contains('is-locked')) return;
+      const topThreshold = Math.max(52, header.offsetHeight || 64);
+      state = stepHeaderScroll(state, window.scrollY, { topThreshold });
+      root.classList.toggle('header-hidden', state.hidden);
+    };
+
+    window.addEventListener(
+      'scroll',
+      () => {
+        if (ticking) return;
+        ticking = true;
+        window.requestAnimationFrame(update);
+      },
+      { passive: true },
+    );
+  }
+</script>

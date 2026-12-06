@@ -1,4 +1,5 @@
 import type { Category, Filters, Product, SortId } from '../types.ts';
+import { sortByBestSelling } from './best-sellers.ts';
 
 export const DEFAULT_FILTERS: Filters = {
   category: 'all',
@@ -11,7 +12,7 @@ export const DEFAULT_FILTERS: Filters = {
 };
 
 export const SORT_OPTIONS: { id: SortId; label: string }[] = [
-  { id: 'featured', label: 'Destacados' },
+  { id: 'featured', label: 'Más vendidos' },
   { id: 'price-asc', label: 'Menor precio' },
   { id: 'price-desc', label: 'Mayor precio' },
   { id: 'name-asc', label: 'Nombre A–Z' },
@@ -160,10 +161,10 @@ export function filterProducts(
   });
 
   const sorted = [...list];
-  if (filters.sort === 'price-asc') sorted.sort((a, b) => a.price - b.price);
-  else if (filters.sort === 'price-desc') sorted.sort((a, b) => b.price - a.price);
-  else if (filters.sort === 'name-asc') sorted.sort((a, b) => a.name.localeCompare(b.name, 'es'));
-  return sorted;
+  if (filters.sort === 'price-asc') return sorted.sort((a, b) => a.price - b.price);
+  if (filters.sort === 'price-desc') return sorted.sort((a, b) => b.price - a.price);
+  if (filters.sort === 'name-asc') return sorted.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  return sortByBestSelling(sorted);
 }
 
 /** Cuántos filtros están activos (para el numerito del botón "Filtros"). */
@@ -197,7 +198,8 @@ export function filtersFromParams(params: URLSearchParams, categories: Category[
   filters.onlyInStock = params.get('stock') === '1';
 
   const sort = params.get('orden');
-  if (sort && SORT_IDS.has(sort)) filters.sort = sort as SortId;
+  if (sort === 'best-selling' || sort === 'mas-vendidos') filters.sort = 'featured';
+  else if (sort && SORT_IDS.has(sort)) filters.sort = sort as SortId;
   return filters;
 }
 

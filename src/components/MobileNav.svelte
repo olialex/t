@@ -29,7 +29,7 @@
 
   const onHome = $derived(rel === '/');
   const onCollections = $derived(rel.startsWith('/colecciones'));
-  const onCatalog = $derived(onHome && hash === '#catalogo');
+  const onCatalog = $derived((onHome && hash === '#catalogo') || rel.startsWith('/catalogo'));
 </script>
 
 <nav class="bottom-nav" aria-label="Navegación móvil">

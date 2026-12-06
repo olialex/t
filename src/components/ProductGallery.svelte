@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import type { Img } from '../types.ts';
   import { uniqueGallery } from '../lib/product-presentation.ts';
+  import { clampSlideIndex, nearestSlideIndex } from '../lib/slider.ts';
 
-  /** Galería deslizable (gestos táctiles en móvil + miniaturas en escritorio). */
+  /** Galería deslizable (gestos táctiles en móvil + miniaturas debajo en escritorio). */
   let {
     images,
     name,
@@ -20,30 +22,80 @@
 
   let slide = $state(0);
   let track: HTMLDivElement | undefined = $state();
+  let lockedTarget: number | null = null;
+  let lockTimer: number | undefined;
 
   const gallery = $derived(uniqueGallery(images));
   const total = $derived(gallery.length);
 
+  onMount(() => () => window.clearTimeout(lockTimer));
+
+  function slideOffsets(): number[] {
+    if (!track) return [];
+    return Array.from(track.querySelectorAll<HTMLElement>(':scope > .carousel-slide')).map((el) => el.offsetLeft);
+  }
+
   function onScroll() {
     if (!track || track.clientWidth <= 0) return;
-    const next = Math.round(track.scrollLeft / track.clientWidth);
+    const offsets = slideOffsets();
+    if (!offsets.length) return;
+    if (lockedTarget !== null) {
+      const targetLeft = offsets[lockedTarget] ?? lockedTarget * track.clientWidth;
+      if (Math.abs(track.scrollLeft - targetLeft) <= 2) {
+        lockedTarget = null;
+        window.clearTimeout(lockTimer);
+      }
+      return;
+    }
+    const next = nearestSlideIndex(track.scrollLeft, offsets);
     if (next !== slide && next >= 0 && next < total) slide = next;
+  }
+
+  function onScrollEnd() {
+    lockedTarget = null;
+    window.clearTimeout(lockTimer);
+    onScroll();
   }
 
   function goToSlide(index: number) {
     if (total <= 1) return;
-    const target = ((index % total) + total) % total;
+    const target = clampSlideIndex(index, total, true);
     slide = target;
-    if (track && track.clientWidth > 0) {
-      track.scrollTo({ left: target * track.clientWidth, behavior: 'smooth' });
+    if (!track || track.clientWidth <= 0) return;
+    const offsets = slideOffsets();
+    const left = offsets[target] ?? target * track.clientWidth;
+    lockedTarget = target;
+    window.clearTimeout(lockTimer);
+    lockTimer = window.setTimeout(() => {
+      lockedTarget = null;
+    }, 650);
+    track.scrollTo({ left, behavior: 'smooth' });
+  }
+
+  function onViewportKeyDown(event: KeyboardEvent) {
+    if (total <= 1) return;
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      goToSlide(slide + 1);
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      goToSlide(slide - 1);
     }
   }
 </script>
 
-<div class="pdp-gallery">
-  <div class="pm-viewport pdp-viewport" role="group" aria-roledescription="carrusel" aria-label={`Fotos de ${name}`}>
+<div class="pdp-gallery" class:has-thumbs={total > 1}>
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div
+    class="pm-viewport pdp-viewport"
+    role="group"
+    aria-roledescription="carrusel"
+    aria-label={`Fotos de ${name}`}
+    tabindex={total > 1 ? 0 : undefined}
+    onkeydown={onViewportKeyDown}
+  >
     {#if total > 0}
-      <div class="carousel-track" bind:this={track} onscroll={onScroll}>
+      <div class="carousel-track" bind:this={track} onscroll={onScroll} onscrollend={onScrollEnd}>
         {#each gallery as photo, i (`${i}:${photo.src}`)}
           <div class="carousel-slide">
             <img

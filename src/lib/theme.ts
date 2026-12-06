@@ -226,15 +226,15 @@ export function buildThemeVars(theme: ThemeConfig, platformFonts: PlatformFont[]
   let accentInk = accent;
   let secondaryInk = secondary;
   for (let i = 0; i < 3; i += 1) {
-    for (const surface of [palette.bg, palette.surface, palette.cardBg, accentSoft]) {
-      accentInk = ensureContrast(accentInk, surface);
-      secondaryInk = ensureContrast(secondaryInk, surface);
+    for (const s of [palette.bg, palette.surface, palette.cardBg, accentSoft]) {
+      accentInk = ensureContrast(accentInk, s);
+      secondaryInk = ensureContrast(secondaryInk, s);
     }
   }
 
   let danger = palette.scheme === 'light' ? '#B3261E' : '#FF8A80';
-  for (const surface of [palette.bg, palette.surface, palette.cardBg]) {
-    danger = ensureContrast(danger, surface, 4.5);
+  for (const s of [palette.bg, palette.surface, palette.cardBg]) {
+    danger = ensureContrast(danger, s, 4.5);
   }
 
   const requestedHeading = cleanHex(theme.headingColor);

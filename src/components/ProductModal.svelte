@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import Dialog from './Dialog.svelte';
   import Icon from './Icon.svelte';
   import type { MoneyConfig, Selections } from '../types.ts';
@@ -7,6 +7,7 @@
   import { formatPrice, formatSecondary } from '../lib/format.ts';
   import { isOnSale } from '../lib/filters.ts';
   import { discountPercent, previewSummary, uniqueGallery } from '../lib/product-presentation.ts';
+  import { clampSlideIndex, nearestSlideIndex } from '../lib/slider.ts';
   import { makeUrls } from '../lib/urls.ts';
 
   let { money, base }: { money: MoneyConfig; base: string } = $props();
@@ -15,6 +16,8 @@
   let slide = $state(0);
   let selections: Selections = $state({});
   let track: HTMLDivElement | undefined = $state();
+  let lockedTarget: number | null = null;
+  let lockTimer: number | undefined;
 
   const product = $derived($modalProduct);
   const gallery = $derived(product ? uniqueGallery(product.gallery, product.image) : []);
@@ -23,30 +26,72 @@
   const secondary = $derived(product ? formatSecondary(product.price, money) : null);
   const summary = $derived(product ? previewSummary(product.description, product.subtitle, 140) : '');
 
+  function slideOffsets(): number[] {
+    if (!track) return [];
+    return Array.from(track.querySelectorAll<HTMLElement>(':scope > .carousel-slide')).map((el) => el.offsetLeft);
+  }
+
   // Cada vez que se abre otro producto, reiniciamos galería y selección.
   $effect(() => {
     if ($panel === 'product' && product) {
       slide = 0;
       selections = {};
+      lockedTarget = null;
+      window.clearTimeout(lockTimer);
       void tick().then(() => {
         if (track) track.scrollTo({ left: 0, behavior: 'auto' });
       });
     }
   });
 
+  onMount(() => () => window.clearTimeout(lockTimer));
+
   function onScroll() {
     if (!track || track.clientWidth <= 0) return;
-    const next = Math.round(track.scrollLeft / track.clientWidth);
+    const offsets = slideOffsets();
+    if (!offsets.length) return;
+    if (lockedTarget !== null) {
+      const targetLeft = offsets[lockedTarget] ?? lockedTarget * track.clientWidth;
+      if (Math.abs(track.scrollLeft - targetLeft) <= 2) {
+        lockedTarget = null;
+        window.clearTimeout(lockTimer);
+      }
+      return;
+    }
+    const next = nearestSlideIndex(track.scrollLeft, offsets);
     if (next !== slide && next >= 0 && next < gallery.length) slide = next;
+  }
+
+  function onScrollEnd() {
+    lockedTarget = null;
+    window.clearTimeout(lockTimer);
+    onScroll();
   }
 
   function goToSlide(index: number) {
     const total = gallery.length;
     if (total <= 1) return;
-    const target = ((index % total) + total) % total;
+    const target = clampSlideIndex(index, total, true);
     slide = target;
-    if (track && track.clientWidth > 0) {
-      track.scrollTo({ left: target * track.clientWidth, behavior: 'smooth' });
+    if (!track || track.clientWidth <= 0) return;
+    const offsets = slideOffsets();
+    const left = offsets[target] ?? target * track.clientWidth;
+    lockedTarget = target;
+    window.clearTimeout(lockTimer);
+    lockTimer = window.setTimeout(() => {
+      lockedTarget = null;
+    }, 650);
+    track.scrollTo({ left, behavior: 'smooth' });
+  }
+
+  function onViewportKeyDown(event: KeyboardEvent) {
+    if (gallery.length <= 1) return;
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      goToSlide(slide + 1);
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      goToSlide(slide - 1);
     }
   }
 
@@ -74,15 +119,18 @@
     </button>
 
     <div class="pm">
-      <div class="pm-media">
+      <div class="pm-media" class:has-thumbs={gallery.length > 1}>
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div
           class="pm-viewport"
           role="group"
           aria-roledescription="carrusel"
           aria-label={`Fotos de ${product.name}`}
+          tabindex={gallery.length > 1 ? 0 : undefined}
+          onkeydown={onViewportKeyDown}
         >
           {#if gallery.length > 0}
-            <div class="carousel-track" bind:this={track} onscroll={onScroll}>
+            <div class="carousel-track" bind:this={track} onscroll={onScroll} onscrollend={onScrollEnd}>
               {#each gallery as photo, i (`${i}:${photo.src}`)}
                 <div class="carousel-slide">
                   <img

@@ -2,6 +2,7 @@ import type { Storefront } from '../../types.ts';
 import { demoStorefront } from './demo.ts';
 import { categoryFromRow, collectionFromRow, configFromRows, productFromRow, type RateInfo } from './db-map.ts';
 import { toStorefrontProduct } from '../products-admin.ts';
+import { aggregateSoldCounts, attachSoldCounts, sortByBestSelling, type OrderSalesRecord } from '../best-sellers.ts';
 import { usedLibSlugs } from '../svg.ts';
 import { readEnv } from '../env.ts';
 
@@ -44,7 +45,35 @@ export async function fetchStorefront(slug: string): Promise<Storefront | null> 
       }
     };
 
-    const [cats, prods, cols, links, settings, rate] = await Promise.all([
+    const serviceKey = readEnv('SUPABASE_SERVICE_ROLE_KEY');
+    const fetchSoldCounts = async (): Promise<Map<string, number>> => {
+      if (!serviceKey) return new Map();
+      try {
+        const adminDb = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+        const rows = await fetchAll((from, to) =>
+          adminDb
+            .from('orders')
+            .select('status, order_items(product_id, quantity)')
+            .eq('tenant_id', tenant.id)
+            .in('status', ['confirmed', 'paid', 'completed'])
+            .range(from, to),
+        );
+        const records: OrderSalesRecord[] = rows.map((row) => ({
+          status: typeof row.status === 'string' ? row.status : null,
+          items: Array.isArray(row.order_items)
+            ? row.order_items.map((it: Row) => ({
+                productId: it?.product_id ? String(it.product_id) : null,
+                quantity: Number(it?.quantity) || 0,
+              }))
+            : [],
+        }));
+        return aggregateSoldCounts(records);
+      } catch {
+        return new Map();
+      }
+    };
+
+    const [cats, prods, cols, links, settings, rate, soldCounts] = await Promise.all([
       db.from('categories').select('id, name, slug, parent_id, sort_order').eq('tenant_id', tenant.id).order('sort_order').order('name'),
       fetchAll((from, to) =>
         db.from('products').select('*, product_images(path_full, path_thumb, alt, sort_order)').eq('tenant_id', tenant.id).eq('is_active', true).order('sort_order').order('created_at', { ascending: false }).range(from, to),
@@ -53,17 +82,19 @@ export async function fetchStorefront(slug: string): Promise<Storefront | null> 
       fetchAll((from, to) => db.from('product_collections').select('collection_id, product_id').eq('tenant_id', tenant.id).range(from, to)),
       db.from('tenant_settings').select('whatsapp_number, rate_mode, manual_rate, show_bs, theme, content, ai_info, updated_at').eq('tenant_id', tenant.id).maybeSingle(),
       db.rpc('get_effective_rate', { p_tenant_id: tenant.id }),
+      fetchSoldCounts(),
     ]);
     for (const res of [cats, cols, settings]) if (res.error) throw new Error(res.error.message);
 
     const r = Array.isArray(rate.data) ? rate.data[0] : rate.data;
     const rateInfo: RateInfo | null = r ? { rate: r.rate == null ? null : Number(r.rate), origin: r.origin, date: r.rate_date } : null;
 
-    const products = (prods as Row[]).map((row) => {
+    const mappedProducts = (prods as Row[]).map((row) => {
       const p = productFromRow(row, url);
       // Texto alternativo de las fotos: el del comerciante o, si falta, el nombre del producto.
       return toStorefrontProduct({ ...p, images: p.images.map((i) => ({ ...i, alt: i.alt || p.name })) });
     });
+    const products = sortByBestSelling(attachSoldCounts(mappedProducts, soldCounts));
     const visible = new Set(products.map((p) => p.id));
     const collections = ((cols.data ?? []) as Row[]).map((c) =>
       collectionFromRow(c, (links as Row[]).filter((l) => l.collection_id === c.id && visible.has(String(l.product_id))).map((l) => String(l.product_id))),

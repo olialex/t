@@ -62,6 +62,8 @@ export interface Product {
   options?: ProductOption[];
   /** Datos técnicos opcionales: [{ label: 'Material', value: 'Algodón' }] */
   specs?: { label: string; value: string }[];
+  /** Unidades vendidas en pedidos válidos (para ordenar de más vendidos a menos vendidos). */
+  soldCount?: number;
 }
 
 export interface Category {

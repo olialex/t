@@ -1,12 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { get } from 'svelte/store';
   import Icon from './Icon.svelte';
   import type { Category, CategoryVisual, Product } from '../types.ts';
   import { libSvg } from '../lib/svg.ts';
-  import { nudgeOnView } from '../lib/scroll-hint.ts';
   import { buildCategoryTree, isOnSale } from '../lib/filters.ts';
-  import { catalogReady, filters } from '../stores/index.ts';
+  import { filters } from '../stores/index.ts';
   import { makeUrls } from '../lib/urls.ts';
 
   let {
@@ -32,23 +30,15 @@
   let live = $state<{ visuals: Record<string, CategoryVisual>; icons: Record<string, string> } | null>(null);
   const visuals = $derived(live?.visuals ?? initialVisuals);
   const icons = $derived(live ? { ...initialIcons, ...live.icons } : initialIcons);
-  onMount(() => {
-    const early = (window as unknown as { __listoCategoryVisuals?: typeof live }).__listoCategoryVisuals;
-    if (early) live = early;
-    const on = (e: Event) => (live = (e as CustomEvent).detail);
-    window.addEventListener('listo:category-visuals', on);
-    return () => window.removeEventListener('listo:category-visuals', on);
-  });
 
   // Solo categorías PADRE: así la fila no se satura aunque haya muchas hijas.
   const parents = $derived(buildCategoryTree(categories, products));
   const hasOffers = $derived(products.some(isOnSale));
 
   let active = $state(initial);
-  onMount(() => {
-    const unsub = filters.subscribe((f) => (active = f.category));
-    return unsub;
-  });
+  let track: HTMLUListElement | undefined = $state();
+  let canPrev = $state(false);
+  let canNext = $state(false);
 
   interface RailItem { id: string; slug?: string; name: string; icon: string; svg?: string; image?: { src: string; alt: string } }
 
@@ -67,51 +57,60 @@
     ...parents.map((p) => ({ id: p.id, slug: p.slug, name: p.name, ...visualOf(p) })),
   ]);
 
-  // Móvil: se avisa que hay más a la derecha (difuminado + botón «Ver más»); el CSS lo apaga en escritorio.
-  let rail: HTMLElement | undefined = $state();
-  let more = $state(false);
-  function measure() {
-    if (!rail) return;
-    more = rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 4;
-  }
-  onMount(() => {
-    measure();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : undefined;
-    if (rail) ro?.observe(rail);
-    return () => ro?.disconnect();
-  });
+  const showMore = $derived(items.length >= 5);
 
-  // Con JavaScript filtra aquí mismo; sin él (o para buscadores) cada categoría es una página real.
   function railHref(item: { id: string; slug?: string }): string {
     if (item.id === 'all') return urls.catalog();
     if (item.id === 'offers') return urls.catalog({ categoria: 'offers' });
     return urls.category(item.slug ?? item.id);
   }
 
-  function select(event: MouseEvent, id: string) {
-    // Si el catálogo ya está activo filtramos sin recargar; si no, el enlace navega normal.
-    if (!get(catalogReady)) return;
-    event.preventDefault();
-    filters.update((f) => ({ ...f, category: id }));
-    document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    history.replaceState(null, '', '#catalogo');
+  function syncArrows() {
+    if (!track) return;
+    const maxScroll = track.scrollWidth - track.clientWidth;
+    canPrev = track.scrollLeft > 4;
+    canNext = maxScroll > 4 && track.scrollLeft < maxScroll - 4;
   }
+
+  function stepScroll(dir: -1 | 1) {
+    if (!track) return;
+    const amount = Math.max(180, Math.round(track.clientWidth * 0.65));
+    track.scrollBy({ left: dir * amount, behavior: 'smooth' });
+  }
+
+  onMount(() => {
+    const early = (window as unknown as { __listoCategoryVisuals?: typeof live }).__listoCategoryVisuals;
+    if (early) live = early;
+    const onVisuals = (e: Event) => (live = (e as CustomEvent).detail);
+    window.addEventListener('listo:category-visuals', onVisuals);
+
+    const unsub = filters.subscribe((f) => (active = f.category));
+
+    syncArrows();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncArrows) : undefined;
+    if (track) ro?.observe(track);
+
+    return () => {
+      window.removeEventListener('listo:category-visuals', onVisuals);
+      unsub();
+      ro?.disconnect();
+    };
+  });
 </script>
 
-<div class="rail-wrap" data-more={more}>
-  <ul class="rail" aria-label="Categorías" bind:this={rail} use:nudgeOnView onscroll={measure}>
+<nav class="rail-wrap" aria-label="Categorías">
+  <ul class="rail-list" bind:this={track} onscroll={syncArrows}>
     {#each items as item (item.id)}
-      <li>
+      <li class="rail-li">
         <a
           class="rail-item"
           class:is-sale={item.id === 'offers'}
           href={railHref(item)}
           aria-current={active === item.id ? 'true' : undefined}
-          onclick={(e) => select(e, item.id)}
         >
           <span class="rail-circle" class:has-image={!!item.image}>
             {#if item.image}
-              <img src={item.image.src} alt="" width="60" height="60" loading="lazy" decoding="async" />
+              <img src={item.image.src} alt="" width="64" height="64" loading="lazy" decoding="async" />
             {:else}
               <Icon name={item.icon} svg={item.svg} size={22} />
             {/if}
@@ -120,10 +119,27 @@
         </a>
       </li>
     {/each}
+
+    {#if showMore}
+      <li class="rail-li">
+        <a class="rail-item rail-item--more" href={urls.catalog()}>
+          <span class="rail-circle rail-circle--more">
+            <Icon name="arrow" size={20} />
+          </span>
+          <span class="rail-label">Ver más</span>
+        </a>
+      </li>
+    {/if}
   </ul>
-  <!-- Solo móvil: flecha discreta que lleva al catálogo completo y avisa que hay más categorías. -->
-  <a class="rail-more" href={urls.catalog()} onclick={(e) => select(e, 'all')} aria-label="Ver todas las categorías" title="Ver todas las categorías">
-    <span class="sr-only">Ver todas las categorías</span>
-    <Icon name="right" size={16} />
-  </a>
-</div>
+
+  {#if canPrev}
+    <button type="button" class="pager-arrow pager-arrow--prev rail-arrow" aria-label="Categorías anteriores" onclick={() => stepScroll(-1)}>
+      <Icon name="left" size={18} />
+    </button>
+  {/if}
+  {#if canNext}
+    <button type="button" class="pager-arrow pager-arrow--next rail-arrow" aria-label="Siguientes categorías" onclick={() => stepScroll(1)}>
+      <Icon name="right" size={18} />
+    </button>
+  {/if}
+</nav>
