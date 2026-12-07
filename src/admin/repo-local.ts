@@ -66,6 +66,7 @@ export function seedState(now: Date, store: Storefront = demoStorefront()): Stat
     images: p.gallery,
     options: p.options ?? [],
     specs: p.specs ?? [],
+    related: p.related ?? [],
     position: i + 1,
     updatedAt: new Date(now.getTime() - (i + 1) * 3_600_000).toISOString(),
     createdAt: p.createdAt,
@@ -274,7 +275,7 @@ export function createLocalRepo(opts: LocalOptions): AdminRepo {
     async aiProductFromPhotos() {
       await wait();
       return {
-        product: { name: 'Camisa manga larga (demo)', subtitle: 'Fresca y lista para cualquier día', description: 'Una camisa de manga larga que se ve bien desde que te la pones: corte limpio y un color fácil de combinar.\n\nIdeal para la oficina o una salida con calma. Datos de ejemplo del modo demo.', seoTitle: 'Camisa de manga larga para hombre', seoDescription: 'Camisa de manga larga cómoda y fácil de combinar. Mira fotos y pide por WhatsApp.', brand: '', model: '', categoryId: '', options: [], price: null, missing: ['talla', 'color', 'precio'], confidence: 0.6 },
+        product: { name: 'Camisa manga larga (demo)', subtitle: 'Fresca y lista para cualquier día', description: 'Una camisa de manga larga que se ve bien desde que te la pones: corte limpio y un color fácil de combinar.\n\nIdeal para la oficina o una salida con calma. Datos de ejemplo del modo demo.', seoTitle: 'Camisa de manga larga para hombre', seoDescription: 'Camisa de manga larga cómoda y fácil de combinar. Mira fotos y pide por WhatsApp.', brand: '', model: '', categoryId: '', options: [{ name: 'Color', values: ['Azul', 'Blanco'], hex: { Azul: '#2F6FDE', Blanco: '#FFFFFF' } }], specs: [{ label: 'Manga', value: 'Larga' }, { label: 'Cuidado', value: 'Lavar a 30 °C' }], price: null, missing: ['talla', 'precio'], confidence: 0.6 },
         image: null,
         warnings: ['Modo demo: la IA real solo funciona con Supabase y GEMINI_API_KEY.'],
         left: { scans: 99, images: 99 },

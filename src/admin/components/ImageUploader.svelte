@@ -10,8 +10,20 @@
   let over = $state(false);
   let input: HTMLInputElement | undefined = $state();
 
+  // Firma de los archivos recién recibidos: si el navegador entrega el mismo archivo dos veces (doble evento), se ignora el repetido.
+  const recent = new Map<string, number>();
+  const sig = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
+
   async function add(files: FileList | File[]) {
-    const list = [...files].slice(0, Math.max(0, max - images.length));
+    const now = Date.now();
+    for (const [k, t] of recent) if (now - t > 4000) recent.delete(k);
+    const fresh = [...files].filter((f) => {
+      const k = sig(f);
+      if (recent.has(k)) return false;
+      recent.set(k, now);
+      return true;
+    });
+    const list = fresh.slice(0, Math.max(0, max - images.length));
     for (const file of list) {
       const problem = validateImageFile(file);
       if (problem) { notify(problem, 'error'); continue; }
@@ -29,7 +41,8 @@
             img.thumb = await $repo!.uploadImage(small, fileName.replace(/(\.webp)$/, '-thumb$1'), kind);
           } catch { /* sin miniatura: se usa la foto completa */ }
         }
-        images = [...images, img];
+        // Misma imagen ya presente (misma dirección): no se agrega otra vez.
+        if (!images.some((x) => x.src === img.src)) images = [...images, img];
       } catch (e) {
         notify(e instanceof Error ? e.message : 'No se pudo subir la imagen.', 'error');
       } finally {

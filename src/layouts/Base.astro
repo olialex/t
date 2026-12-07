@@ -66,7 +66,7 @@ const hello = buildWhatsAppUrl(config.checkout.phone, `Hola, ${config.name}. Qui
     <main id="contenido">
       <slot />
     </main>
-    <Footer config={config} whatsappUrl={hello} />
+    <Footer config={config} whatsappUrl={hello} icons={store.icons} />
 
     <MobileNav client:idle storeName={config.name} nav={config.nav} path={Astro.url.pathname} whatsappUrl={hello} base={urls.base} />
     <CartDrawer client:idle storeName={config.name} storeSlug={config.slug} money={config.money} checkout={config.checkout} />

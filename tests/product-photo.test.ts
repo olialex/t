@@ -168,3 +168,26 @@ test('modo demo: aiProductFromPhotos responde con datos de ejemplo y aviso', asy
   const out = await r.aiProductFromPhotos({ photos: [photo], hint: '', cleanBackground: true, categories: [] });
   assert.ok(out.product.name); assert.equal(out.image, null); assert.match(out.warnings[0]!, /demo/);
 });
+
+test('IA: colores con hex y propiedades; se validan y se fusionan sin pisar', () => {
+  const ex = parseExtraction(JSON.stringify({
+    name: 'Camisa', description: 'x',
+    options: [{ name: 'Color', values: ['Azul', 'Rojo', 'Verde'], colors: [{ label: 'Azul', hex: '#2f6fde' }, { label: 'Rojo', hex: 'red' }, { label: 'Inventado', hex: '#000000' }] }],
+    specs: [{ label: 'Material', value: 'Algodón' }, { name: 'Cuidado', value: 'Lavar a 30 °C' }, { label: 'Material', value: 'Otro' }, { label: 'Peso', value: '' }],
+  }), cats)!;
+  assert.deepEqual(ex.options, [{ name: 'Color', values: ['Azul', 'Rojo', 'Verde'], hex: { Azul: '#2F6FDE' } }]);
+  assert.deepEqual(ex.specs, [{ label: 'Material', value: 'Algodón' }, { label: 'Cuidado', value: 'Lavar a 30 °C' }]);
+  const empty = mergeIntoDraft({ name: '', categoryId: '', price: NaN, options: [], specs: [] }, ex);
+  assert.deepEqual(empty.patch.options![0]!.values[0], { label: 'Azul', hex: '#2F6FDE' });
+  assert.deepEqual(empty.patch.options![0]!.values[1], { label: 'Rojo' });
+  assert.deepEqual(empty.patch.specs, ex.specs);
+  // ya hay propiedades: solo se agregan las que faltan por nombre
+  const some = mergeIntoDraft({ name: 'x', categoryId: 'c1', price: 1, options: [{ name: 'Talla', values: [] }], specs: [{ label: 'material', value: 'Lana' }] }, ex);
+  assert.deepEqual(some.patch.specs, [{ label: 'material', value: 'Lana' }, { label: 'Cuidado', value: 'Lavar a 30 °C' }]);
+  assert.equal(some.patch.options, undefined);
+  // nada nuevo que agregar: no cambia
+  const none = mergeIntoDraft({ name: 'x', categoryId: 'c1', price: 1, options: [], specs: ex.specs }, ex);
+  assert.equal(none.patch.specs, undefined);
+  // con «reemplazar»: se reescriben
+  assert.deepEqual(mergeIntoDraft({ name: 'x', categoryId: 'c1', price: 1, options: [], specs: [{ label: 'Viejo', value: 'v' }] }, ex, true).patch.specs, ex.specs);
+});

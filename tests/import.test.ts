@@ -256,7 +256,7 @@ test('db: características — se conservan los campos de texto libre y las clav
   const row = { id: 'p1', name: 'X', slug: 'x', price_usd: 5, attributes: { fields, extra: 1 }, product_images: [] };
   const p = productFromRow(row, URL);
   assert.deepEqual(p.options.map((o) => [o.name, o.kind ?? 'select', o.required ?? false]), [['Talla', 'select', true], ['Color', 'radio', false]]);
-  assert.equal(p.options[1]!.values[0]!.hex, '#ff0000');
+  assert.equal(p.options[1]!.values[0]!.hex, '#FF0000');
   assert.equal(p.foreign!.fields.length, 1);
   const back = attributesFrom(p) as { fields: any[]; extra: number };
   assert.equal(back.extra, 1);

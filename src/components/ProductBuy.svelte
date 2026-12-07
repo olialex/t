@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { inkFor } from '../lib/product-props.ts';
   import { onDestroy } from 'svelte';
   import Icon from './Icon.svelte';
   import type { MoneyConfig, Product, Selections } from '../types.ts';
-  import { addToCart, openPanel, showToast } from '../stores/index.ts';
+  import { addToCart, openPanel, pdpPick, showToast } from '../stores/index.ts';
   import { formatPrice, formatSecondary } from '../lib/format.ts';
 
   /** Bloque de compra de la página de producto: opciones (opcionales), cantidad, botones y barra móvil fija. */
@@ -14,6 +15,8 @@
   let addedTimer: ReturnType<typeof setTimeout> | undefined;
   let actionsEl: HTMLDivElement | undefined = $state();
   let stickyVisible = $state(false);
+
+  $effect(() => { pdpPick.set({ selections: { ...selections }, quantity }); });
 
   const unitTotal = $derived(product.price * quantity);
   const secondary = $derived(formatSecondary(unitTotal, money));
@@ -93,18 +96,15 @@
             aria-pressed={selections[option.name] === value.label}
             aria-label={value.hex ? `${option.name} ${value.label}` : undefined}
             title={value.label}
-            style={value.hex ? `--swatch:${value.hex}` : undefined}
+            style={value.hex ? `--swatch:${value.hex};--ink:${inkFor(value.hex)}` : undefined}
             onclick={() => choose(option.name, value.label)}
           >
-            {#if !value.hex}{value.label}{/if}
+            {#if !value.hex}{value.label}{:else if selections[option.name] === value.label}<Icon name="check" size={16} />{/if}
           </button>
         {/each}
       </div>
     </fieldset>
   {/each}
-  {#if (product.options?.length ?? 0) > 0}
-    <p class="muted small">Las opciones son opcionales: si no eliges, las confirmamos contigo por WhatsApp.</p>
-  {/if}
 
   <div class="pdp-actions" bind:this={actionsEl}>
     <div class="stepper" role="group" aria-label="Cantidad">

@@ -106,7 +106,7 @@ export function validateProduct(draft: ProductDraft): { valid: boolean; errors: 
 export function emptyDraft(categoryId = ''): ProductDraft {
   return {
     name: '', subtitle: '', description: '', sku: '', price: 0, compareAtPrice: undefined,
-    categoryId, stock: null, active: true, badge: '', images: [], options: [], specs: [],
+    categoryId, stock: null, active: true, badge: '', images: [], options: [], specs: [], related: [],
   };
 }
 
@@ -137,6 +137,7 @@ export function toStorefrontProduct(p: AdminProduct): Product {
     inStock: p.stock === null || p.stock > 0,
     options: p.options.length ? p.options : undefined,
     specs: p.specs.length ? p.specs : undefined,
+    related: p.related?.length ? p.related : undefined,
   };
 }
 

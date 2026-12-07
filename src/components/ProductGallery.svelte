@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
+  import { revealArrows } from '../lib/reveal-arrows.ts';
   import type { Img } from '../types.ts';
   import { uniqueGallery } from '../lib/product-presentation.ts';
   import { clampSlideIndex, nearestSlideIndex } from '../lib/slider.ts';
@@ -88,6 +89,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div
     class="pm-viewport pdp-viewport"
+    use:revealArrows
     role="group"
     aria-roledescription="carrusel"
     aria-label={`Fotos de ${name}`}

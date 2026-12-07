@@ -7,6 +7,7 @@
   import Dashboard from './Dashboard.svelte';
   import ProductsView from './ProductsView.svelte';
   import CollectionsView from './CollectionsView.svelte';
+  import CategoriesView from './CategoriesView.svelte';
   import TeamView from './TeamView.svelte';
   import OrdersView from './OrdersView.svelte';
   import InventoryView from './InventoryView.svelte';
@@ -15,6 +16,9 @@
   import SettingsView from './SettingsView.svelte';
   import Locked from './Locked.svelte';
   import Notices from './Notices.svelte';
+  import ThemeToggle from './ThemeToggle.svelte';
+  import { initTheme } from '../theme.ts';
+  import { groupOf, groupTabs, toggleGroup } from '../../lib/nav-groups.ts';
   import SyncChip from './SyncChip.svelte';
   import { makeUrls, storeBase } from '../../lib/urls.ts';
 
@@ -22,6 +26,7 @@
   onMount(() => {
     const read = () => (hash = location.hash.replace('#/', ''));
     read();
+    initTheme();
     addEventListener('hashchange', read);
     void boot();
     return () => removeEventListener('hashchange', read);
@@ -34,6 +39,11 @@
     return $session && $tenant ? defaultTab($session, $tenant.plan) : 'pedidos';
   });
   const current = $derived(tabs.find((t) => t.id === tab));
+  const nav = $derived(groupTabs(tabs));
+
+  // Grupo abierto del menú: uno a la vez. Al ir a una pestaña, su grupo se abre solo.
+  let openGroup = $state<string | null>(null);
+  $effect(() => { const g = groupOf(tab); if (g) openGroup = g; });
   const locked = $derived(current && !current.access.allowed);
 
   // Cambiar de pestaña es un buen momento para mezclar las novedades retenidas: la pantalla se redibuja igual.
@@ -55,18 +65,43 @@
 {:else}
   <div class="shell">
     <nav class="side" aria-label="Panel">
-      <div class="brand"><span>{$config?.name ?? 'Mi tienda'}</span><span class="chip accent" style="width:fit-content">Plan {$tenant ? PLAN_LABEL[$tenant.plan] : ''}</span></div>
-      {#each tabs as t}
+      <div class="brand">
+        <span class="brand-ic" aria-hidden="true">{($config?.name ?? 'M').trim().charAt(0).toUpperCase() || 'M'}</span>
+        <span class="brand-tx"><span>{$config?.name ?? 'Mi tienda'}</span><span class="chip accent" style="width:fit-content">Plan {$tenant ? PLAN_LABEL[$tenant.plan] : ''}</span></span>
+      </div>
+      {#snippet item(t: (typeof tabs)[number])}
         <button type="button" class="nav-item" aria-current={t.id === tab ? 'page' : undefined} onclick={() => go(t.id)}>
           <Icon name={t.icon} size={20} /><span>{t.label}</span>
           {#if !t.access.allowed}<span class="count chip" title="Plan Premium">★</span>{/if}
           {#if t.id === 'pedidos' && openOrders > 0}<span class="count chip warn">{openOrders}</span>{/if}
         </button>
+      {/snippet}
+
+      <div class="side-nav">
+      {#each nav.pinned as t (t.id)}{@render item(t)}{/each}
+
+      {#each nav.groups as g (g.id)}
+        {@const open = openGroup === g.id}
+        {@const hasActive = g.items.some((t) => t.id === tab)}
+        <div class="nav-group" class:open>
+          <button type="button" class="nav-group-head" aria-expanded={open} aria-controls={`ng-${g.id}`} onclick={() => (openGroup = toggleGroup(openGroup, g.id))}>
+            <span>{g.label}</span>
+            {#if hasActive && !open}<span class="nav-dot" aria-label="Aquí estás"></span>{/if}
+            <span class="nav-chev" aria-hidden="true"></span>
+          </button>
+          <div class="nav-group-items" id={`ng-${g.id}`} hidden={!open}>
+            {#each g.items as t (t.id)}{@render item(t)}{/each}
+          </div>
+        </div>
       {/each}
+      </div>
       <div class="side-foot">
-        <a class="btn ghost sm" href={storeUrl} target="_blank" rel="noopener">Ver tienda</a>
-        <span class="small muted">{$session.email}</span>
-        <button type="button" class="btn ghost sm" onclick={logout}>Salir</button>
+        <ThemeToggle />
+        <div class="side-foot-row">
+          <a class="btn ghost sm" href={storeUrl} target="_blank" rel="noopener">Ver tienda</a>
+          <button type="button" class="btn ghost sm" onclick={logout}>Salir</button>
+        </div>
+        <span class="small muted" title={$session.email}>{$session.email}</span>
       </div>
     </nav>
 
@@ -75,6 +110,7 @@
         <h1>{current?.label ?? ''}</h1>
         <span class="spacer"></span>
         <SyncChip snap={$sync} connection={$connection} held={$heldCount} onrefresh={applyHeld} />
+        <span class="show-m" style="display:none"><ThemeToggle compact /></span>
         <a class="btn ghost sm" href={storeUrl} target="_blank" rel="noopener" style="display:none" class:show-m={true}>Ver tienda</a>
         <button type="button" class="btn ghost sm" style="display:none" onclick={logout} class:show-m={true}>Salir</button>
       </div>
@@ -95,6 +131,7 @@
       {:else if tab === 'dashboard'}<Dashboard {go} />
       {:else if tab === 'productos'}<ProductsView />
       {:else if tab === 'inventario'}<InventoryView />
+      {:else if tab === 'categorias'}<CategoriesView />
       {:else if tab === 'colecciones'}<CollectionsView />
       {:else if tab === 'equipo'}<TeamView />
       {:else if tab === 'pedidos'}<OrdersView />

@@ -46,7 +46,8 @@
   const addFaq = () => (draft.faqs = [...draft.faqs, { q: '', a: '' }]);
 </script>
 
-<div style="max-width:680px">
+<div class="two-col">
+<div class="col">
   <section class="card">
     <div class="row between"><h2>Asistente virtual</h2>
       <label class="switch"><input type="checkbox" bind:checked={draft.enabled} />{draft.enabled ? 'Activado' : 'Desactivado'}</label></div>
@@ -70,6 +71,8 @@
     <div class="field"><label for="a-wel">Mensaje de bienvenida</label><textarea id="a-wel" bind:value={draft.welcome} style="min-height:70px"></textarea></div>
     <label class="switch"><input type="checkbox" bind:checked={draft.showBubble} />Mostrar la burbuja de chat en la tienda</label>
   </section>
+</div>
+<div class="col">
 
   <section class="card">
     <h2>Lo que debe saber de tu negocio</h2>
@@ -94,6 +97,7 @@
     {#if showPrompt}<pre style="white-space:pre-wrap;font-size:.8rem;max-height:320px;overflow:auto;background:var(--a-bg);padding:12px;border-radius:8px;margin-top:10px" tabindex="0">{prompt}</pre>{/if}
     <p class="small muted" style="margin-bottom:0">Se genera sola con tus productos y categorías, y se actualiza con cada cambio.</p>
   </section>
+</div>
 </div>
 
 <SaveBar {dirty} {busy} onsave={save} ondiscard={reset} />

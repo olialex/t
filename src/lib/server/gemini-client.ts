@@ -166,11 +166,12 @@ const EXTRACT_SCHEMA: Schema = {
     brand: { type: Type.STRING }, model: { type: Type.STRING },
     categoryId: { type: Type.STRING },
     price: { type: Type.NUMBER, nullable: true },
-    options: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { name: { type: Type.STRING }, values: { type: Type.ARRAY, items: { type: Type.STRING } } }, required: ['name', 'values'] } },
+    options: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { name: { type: Type.STRING }, values: { type: Type.ARRAY, items: { type: Type.STRING } }, colors: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { label: { type: Type.STRING }, hex: { type: Type.STRING } }, required: ['label', 'hex'] } } }, required: ['name', 'values'] } },
+    specs: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { label: { type: Type.STRING }, value: { type: Type.STRING } }, required: ['label', 'value'] } },
     missing: { type: Type.ARRAY, items: { type: Type.STRING } },
     confidence: { type: Type.NUMBER },
   },
-  required: ['name', 'subtitle', 'description', 'seoTitle', 'seoDescription', 'categoryId', 'options', 'missing', 'confidence'],
+  required: ['name', 'subtitle', 'description', 'seoTitle', 'seoDescription', 'categoryId', 'options', 'specs', 'missing', 'confidence'],
 };
 
 const asError = (err: unknown) => {

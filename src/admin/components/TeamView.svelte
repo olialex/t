@@ -51,8 +51,7 @@
   }
 </script>
 
-<section aria-labelledby="team-h">
-  <div class="topbar"><h1 id="team-h">Equipo</h1></div>
+<section aria-label="Equipo">
   <p class="small muted" style="margin:0 0 10px">Los empleados pueden ver pedidos, productos e inventario y cambiar el stock, pero no editar productos, apariencia ni ajustes.</p>
 
   {#if creds}
@@ -66,12 +65,15 @@
     </div>
   {/if}
 
+  <div class="two-col">
+  <div class="col">
   <form class="card" onsubmit={add} style="margin-bottom:12px">
     <div class="field"><label for="tm-e">Añadir empleado</label>
       <input id="tm-e" type="email" autocomplete="off" placeholder="correo@ejemplo.com" bind:value={email} /></div>
     <button type="submit" class="btn" disabled={busy || !email.trim()}>{busy ? 'Añadiendo…' : 'Añadir'}</button>
   </form>
-
+  </div>
+  <div class="col">
   {#if !loaded}
     <div class="skeleton" style="height:48px" role="status" aria-label="Cargando"></div>
   {:else}
@@ -91,6 +93,8 @@
       {/each}
     </ul>
   {/if}
+  </div>
+  </div>
 </section>
 
 <ConfirmDialog

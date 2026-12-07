@@ -2,6 +2,7 @@
 import '../../styles/admin.css';
 import SuperApp from '../../admin/super/components/SuperApp.svelte';
 Astro.response.headers.set('Cache-Control', 'no-store');
+import { THEME_BOOT_SCRIPT } from '../../admin/theme.ts';
 ---
 
 <!doctype html>
@@ -10,6 +11,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="light dark" />
+    <script is:inline set:html={THEME_BOOT_SCRIPT}></script>
     <title>Superadmin</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>

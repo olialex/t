@@ -13,6 +13,7 @@
   import Icon from '../../components/Icon.svelte';
   import ImageUploader from './ImageUploader.svelte';
   import SectionSettings from './SectionSettings.svelte';
+  import SocialsEditor from './SocialsEditor.svelte';
   import SaveBar from './SaveBar.svelte';
   import { makeUrls, storeBase } from '../../lib/urls.ts';
   import { stableJson } from '../../lib/sync/held.ts';
@@ -21,6 +22,17 @@
   let draft = $state<StoreConfig>(clone($config!));
   let busy = $state(false);
   let device = $state<'desktop' | 'mobile'>('desktop');
+  // Vista amplia: la vista previa ocupa todo el ancho y los ajustes pasan a un panel flotante (que se puede ocultar).
+  let wide = $state(false);
+  let panelOpen = $state(true);
+  // La tienda se dibuja a su ancho real (1280 px en escritorio, 390 en móvil) y se reduce para caber: así «Escritorio» se ve como escritorio.
+  let boxW = $state(0);
+  const virtualW = $derived(device === 'mobile' ? 390 : 1280);
+  const scale = $derived(boxW > 0 ? Math.min(1, boxW / virtualW) : 1);
+  let vh = $state(800);
+  // Alto visible de la vista previa: casi toda la pantalla; dentro del iframe se compensa la reducción.
+  const boxH = $derived(Math.max(380, Math.min(vh - 190, 900)));
+  const frameH = $derived(Math.round(boxH / scale));
   let frame: HTMLIFrameElement | undefined = $state();
   let ready = $state(false);
   // La tienda del comercio, en modo vista previa (/<cliente>?preview=1)
@@ -125,7 +137,9 @@
   }
 </script>
 
-<div class="studio">
+<svelte:window bind:innerHeight={vh} />
+
+<div class="studio" class:wide class:panel-hidden={wide && !panelOpen}>
   <div class="editor" bind:this={editorEl}>
     {#if editing}
       <SectionSettings bind:draft section={editing} label={SECTION_LABEL[editing]} {premium} onback={() => (editing = null)} />
@@ -351,6 +365,15 @@
       <div class="acc-body">
         <fieldset disabled={!premium} style="border:0;padding:0;margin:0;min-width:0">
           <div class="field"><label for="f-text">Texto del pie de página</label><input id="f-text" type="text" bind:value={draft.footer.text} /></div>
+          <h3 style="margin:14px 0 6px">Redes sociales del pie</h3>
+          <label class="switch"><input type="checkbox" checked={draft.footer.sameAsAbout !== false} onchange={(e) => (draft.footer.sameAsAbout = e.currentTarget.checked)} />Usar las mismas redes de «Sobre nosotros»</label>
+          {#if draft.footer.sameAsAbout !== false}
+            <p class="small muted" style="margin:6px 0 8px">Lo que cambies aquí también cambia en «Sobre nosotros» y viceversa.</p>
+            <SocialsEditor socials={draft.about.socials ?? []} idBase="ft-about" onchange={(v) => (draft.about.socials = v)} />
+          {:else}
+            <p class="small muted" style="margin:6px 0 8px">Estas redes solo salen en el pie de página.</p>
+            <SocialsEditor socials={draft.footer.socials ?? []} idBase="ft-own" onchange={(v) => (draft.footer.socials = v)} />
+          {/if}
         </fieldset>
       </div>
     </details>
@@ -360,13 +383,20 @@
   <aside class="preview" aria-label="Vista previa de la tienda">
     <div class="row between" style="margin-bottom:8px">
       <h2>Vista previa en vivo</h2>
+      <div class="row" style="gap:8px">
+      <button type="button" class="btn ghost sm hide-narrow" aria-pressed={wide} onclick={() => { wide = !wide; panelOpen = true; }}>{wide ? 'Vista dividida' : 'Vista amplia'}</button>
+      {#if wide}<button type="button" class="btn ghost sm hide-narrow" aria-pressed={panelOpen} onclick={() => (panelOpen = !panelOpen)}>{panelOpen ? 'Ocultar ajustes' : 'Mostrar ajustes'}</button>{/if}
       <div class="pill-tabs" role="group" aria-label="Dispositivo">
         <button type="button" class="pill" aria-pressed={device === 'desktop'} onclick={() => (device = 'desktop')}>Escritorio</button>
         <button type="button" class="pill" aria-pressed={device === 'mobile'} onclick={() => (device = 'mobile')}>Móvil</button>
       </div>
+      </div>
     </div>
-    <div class="frame-wrap" class:mobile={device === 'mobile'}>
-      <iframe bind:this={frame} class="frame" title="Vista previa de tu tienda" src={previewSrc} onload={() => post()}></iframe>
+    <div class="frame-wrap" class:mobile={device === 'mobile'} bind:clientWidth={boxW}>
+      <div class="frame-box" style={`width:${virtualW * scale}px;height:${boxH}px`}>
+        <iframe bind:this={frame} class="frame" title="Vista previa de tu tienda" src={previewSrc} onload={() => post()}
+          style={`width:${virtualW}px;height:${frameH}px;transform:scale(${scale})`}></iframe>
+      </div>
     </div>
     <p class="small muted">Los cambios se ven aquí al instante. Se publican en tu tienda cuando pulsas “Publicar”.</p>
   </aside>

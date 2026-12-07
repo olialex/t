@@ -92,8 +92,7 @@
 
 <div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">
   <div>
-    <h1 style="margin:0">Inventario</h1>
-    <p class="muted small" style="margin:4px 0 0">Ventas de los últimos {report.windowDays} días. Lo disponible = stock − pedidos abiertos por entregar.</p>
+    <p class="muted small" style="margin:0">Ventas de los últimos {report.windowDays} días. Lo disponible = stock − pedidos abiertos por entregar.</p>
   </div>
   <div class="pill-tabs" role="group" aria-label="Vista">
     <button type="button" class="pill" aria-pressed={view === 'tabla'} onclick={() => (view = 'tabla')}>Semáforo</button>

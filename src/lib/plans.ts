@@ -73,18 +73,19 @@ export function can(session: Pick<Session, 'role'>, plan: Plan, feature: Feature
 
 // ---------- Pestañas del panel ----------
 
-export type TabId = 'dashboard' | 'productos' | 'inventario' | 'pedidos' | 'colecciones' | 'apariencia' | 'ajustes' | 'asistente' | 'equipo';
+export type TabId = 'dashboard' | 'productos' | 'inventario' | 'pedidos' | 'colecciones' | 'categorias' | 'apariencia' | 'ajustes' | 'asistente' | 'equipo';
 
 export const TABS: { id: TabId; label: string; icon: string; feature: Feature }[] = [
-  { id: 'dashboard', label: 'Resumen', icon: 'grid', feature: 'dashboard' },
+  { id: 'dashboard', label: 'Resumen', icon: 'chart', feature: 'dashboard' },
   { id: 'productos', label: 'Productos', icon: 'tag', feature: 'products' },
-  { id: 'inventario', label: 'Inventario', icon: 'grid', feature: 'inventory' },
+  { id: 'inventario', label: 'Inventario', icon: 'box', feature: 'inventory' },
+  { id: 'categorias', label: 'Categorías', icon: 'folder', feature: 'catalog_edit' },
   { id: 'colecciones', label: 'Colecciones', icon: 'tag', feature: 'catalog_edit' },
   { id: 'pedidos', label: 'Pedidos', icon: 'bag', feature: 'orders' },
   { id: 'apariencia', label: 'Apariencia', icon: 'sparkles', feature: 'branding' },
   { id: 'asistente', label: 'Asistente', icon: 'chat', feature: 'assistant' },
-  { id: 'equipo', label: 'Equipo', icon: 'check', feature: 'team' },
-  { id: 'ajustes', label: 'Ajustes', icon: 'pencil', feature: 'settings' },
+  { id: 'equipo', label: 'Equipo', icon: 'users', feature: 'team' },
+  { id: 'ajustes', label: 'Ajustes', icon: 'gear', feature: 'settings' },
 ];
 
 /**

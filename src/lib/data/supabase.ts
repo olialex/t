@@ -111,6 +111,7 @@ export async function fetchStorefront(slug: string): Promise<Storefront | null> 
       ...Object.values(config.categoryVisuals ?? {}).map((v) => v.icon),
       ...config.highlights.map((h) => h.icon),
       ...(config.about.socials ?? []).map((s) => s.network),
+      ...(config.footer.socials ?? []).map((s) => s.network),
     ]);
     const fontIds = [...new Set([config.theme.headingFont, config.theme.bodyFont].filter((id): id is string => !!id && !id.startsWith('system-')))];
     const [iconsRes, fontsRes] = await Promise.all([

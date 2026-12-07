@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import type { AdminProduct, ProductDraft } from '../types.ts';
   import { draftFromProduct, emptyDraft, parsePrice, parseStock, validateProduct } from '../../lib/products-admin.ts';
-  import { allowed, categories, config, deleteProducts, saveProduct } from '../state.ts';
+  import { allowed, categories, config, deleteProducts, saveCategory, saveProduct } from '../state.ts';
   import { cleanSeo, getSeoGenerator, imageAlts } from '../../lib/seo-assistant.ts';
   import { autoProductDescription, titleWith } from '../../lib/seo.ts';
   import { makeUrls, storeBase } from '../../lib/urls.ts';
@@ -12,6 +12,11 @@
   import SeoFields from './SeoFields.svelte';
   import ImageUploader from './ImageUploader.svelte';
   import PhotoAssist from './PhotoAssist.svelte';
+  import OptionsEditor from './OptionsEditor.svelte';
+  import SpecsEditor from './SpecsEditor.svelte';
+  import RelatedPicker from './RelatedPicker.svelte';
+  import { cleanOptions, cleanSpecs } from '../../lib/product-props.ts';
+  import { cleanRelated } from '../../lib/combo.ts';
   import type { DraftPatch } from '../../lib/ai/product-photo.ts';
 
   let { product, open = $bindable(false) }: { product: AdminProduct | 'new' | null; open: boolean } = $props();
@@ -24,6 +29,12 @@
   let showErrors = $state(false);
   let busy = $state(false);
   let confirmOpen = $state(false);
+  let newCatOpen = $state(false);
+  let newCatName = $state('');
+  let newCatBusy = $state(false);
+  let optionsOpen = $state(false);
+  let specsOpen = $state(false);
+  let relatedOpen = $state(false);
   // «Sin guardar»: se compara el formulario con cómo estaba al abrirlo.
   let baseline = $state('');
   const formState = () => stableJson({ d: $state.snapshot(draft), priceText, oldPriceText, stockText, tracked });
@@ -36,6 +47,7 @@
     untrack(() => {
       const base = product && product !== 'new' ? draftFromProduct($state.snapshot(product) as AdminProduct) : emptyDraft($categories[0]?.id ?? '');
       draft = structuredClone($state.snapshot(base)) as ProductDraft;
+      draft.related ??= [];
       priceText = base.price ? String(base.price) : '';
       oldPriceText = base.compareAtPrice ? String(base.compareAtPrice) : '';
       tracked = base.stock !== null;
@@ -52,11 +64,23 @@
     const next: ProductDraft = {
       ...draft,
       price: price ?? NaN,
+      options: cleanOptions($state.snapshot(draft.options)),
+      specs: cleanSpecs($state.snapshot(draft.specs)),
+      related: cleanRelated($state.snapshot(draft.related), product && product !== 'new' ? product.id : ''),
       compareAtPrice: old === null ? (NaN as number) : old,
       stock: stock === undefined ? (NaN as number) : stock,
     };
     return { next, ...validateProduct(next) };
   });
+
+  // «+ Nueva categoría» sin salir del producto: se crea al momento y queda elegida.
+  async function createCategory() {
+    if (newCatBusy) return;
+    newCatBusy = true;
+    const saved = await saveCategory({ name: newCatName, parentId: null });
+    newCatBusy = false;
+    if (saved) { draft.categoryId = saved.id; newCatName = ''; newCatOpen = false; }
+  }
 
   async function save() {
     showErrors = true;
@@ -104,18 +128,20 @@
   function applyAi(p: DraftPatch) {
     const { price, seo, ...rest } = p;
     Object.assign(draft, rest);
+    // Si la IA llenó opciones o propiedades, se abren para que la persona las revise.
+    if (rest.options) optionsOpen = true;
+    if (rest.specs) specsOpen = true;
     if (seo) draft.seo = cleanSeo(seo);
     if (price !== undefined) priceText = String(price);
   }
 
-  function addOption() { draft.options = [...draft.options, { name: '', values: [] }]; }
 </script>
 
 <Sheet bind:open {dirty} onsave={save} title={product === 'new' ? 'Nuevo producto' : 'Editar producto'}>
   {#snippet children()}
     <form id="pform" onsubmit={(e) => { e.preventDefault(); void save(); }} novalidate>
       {#if $allowed('photo_ai')}
-        <PhotoAssist bind:images={draft.images} current={{ name: draft.name, subtitle: draft.subtitle, description: draft.description, categoryId: draft.categoryId, price: parsePrice(priceText) ?? NaN, options: draft.options, seo: draft.seo }} onapply={applyAi} />
+        <PhotoAssist bind:images={draft.images} current={{ name: draft.name, subtitle: draft.subtitle, description: draft.description, categoryId: draft.categoryId, price: parsePrice(priceText) ?? NaN, options: draft.options, specs: draft.specs, seo: draft.seo }} onapply={applyAi} />
       {/if}
       <div class="field">
         <label for="p-name">Nombre</label>
@@ -144,6 +170,19 @@
             {#each $categories as c}<option value={c.id}>{c.parentId ? '— ' : ''}{c.name}</option>{/each}
           </select>
           {#if err('categoryId')}<span class="err">{err('categoryId')}</span>{/if}
+          {#if $allowed('catalog_edit')}
+            {#if newCatOpen}
+              <div class="row" style="gap:6px">
+                <label class="sr-only" for="p-newcat">Nombre de la nueva categoría</label>
+                <input id="p-newcat" type="text" style="flex:1;min-width:120px" bind:value={newCatName} maxlength="60" placeholder="Nombre" autocomplete="off"
+                  onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void createCategory(); } }} />
+                <button type="button" class="btn sm" disabled={newCatBusy || newCatName.trim().length < 2} onclick={createCategory}>Crear</button>
+                <button type="button" class="btn ghost sm" onclick={() => { newCatOpen = false; newCatName = ''; }}>Cancelar</button>
+              </div>
+            {:else}
+              <button type="button" class="btn ghost sm" style="width:fit-content" onclick={() => (newCatOpen = true)}>+ Nueva categoría</button>
+            {/if}
+          {/if}
         </div>
         <div class="field">
           <span class="label" id="l-stock">Stock</span>
@@ -192,34 +231,19 @@
         </div>
       </details>
 
-      <details class="acc">
-        <summary>Tallas, colores y otras opciones <span class="muted small">(opcional)</span></summary>
-        <div class="acc-body">
-          {#each draft.options as opt, i}
-            <div class="field">
-              <label for={`o-${i}`}>Opción {i + 1}</label>
-              <div class="row">
-                <input id={`o-${i}`} type="text" style="flex:1" bind:value={opt.name} placeholder="Ej: Talla" />
-                <button type="button" class="btn danger sm" onclick={() => (draft.options = draft.options.filter((_, k) => k !== i))}>Quitar</button>
-              </div>
-              <input type="text" aria-label={`Valores de ${opt.name || 'la opción'}, separados por coma`} value={opt.values.map((v) => v.label).join(', ')}
-                onchange={(e) => {
-                  const byLabel = new Map(opt.values.map((v) => [v.label.trim().toLowerCase(), v.hex]));
-                  opt.values = e.currentTarget.value
-                    .split(',')
-                    .map((s) => s.trim())
-                    .filter(Boolean)
-                    .map((label) => {
-                      const hex = byLabel.get(label.toLowerCase());
-                      return hex ? { label, hex } : { label };
-                    });
-                }}
-                placeholder="S, M, L" />
-              <span class="hint">Separa los valores con coma. Si el producto no tiene opciones, no hace falta nada aquí.</span>
-            </div>
-          {/each}
-          <button type="button" class="btn ghost sm" onclick={addOption}>+ Añadir opción</button>
-        </div>
+      <details class="acc" bind:open={optionsOpen}>
+        <summary>Tallas, colores y otras opciones <span class="muted small">{draft.options.length ? `(${draft.options.length})` : '(opcional)'}</span></summary>
+        <div class="acc-body"><OptionsEditor bind:options={draft.options} /></div>
+      </details>
+
+      <details class="acc" bind:open={specsOpen}>
+        <summary>Propiedades del producto <span class="muted small">{draft.specs.length ? `(${draft.specs.length})` : '(opcional)'}</span></summary>
+        <div class="acc-body"><SpecsEditor bind:specs={draft.specs} /></div>
+      </details>
+
+      <details class="acc" bind:open={relatedOpen}>
+        <summary>Se vende bien con… <span class="muted small">{draft.related?.length ? `(${draft.related.length})` : '(opcional)'}</span></summary>
+        <div class="acc-body"><RelatedPicker bind:related={draft.related} selfId={product && product !== 'new' ? product.id : ''} /></div>
       </details>
     </form>
   {/snippet}

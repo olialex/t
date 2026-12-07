@@ -7,6 +7,8 @@
  * vacío para que lo complete la persona; nunca se inventa.
  */
 
+import { cleanSpecs, mergeSpecs, normalizeHex, type Spec } from '../product-props.ts';
+
 export const MAX_PHOTOS = 3;
 /** Tamaño máximo de cada foto ya reducida en el navegador (base64 ≈ 4/3 del binario). */
 export const MAX_PHOTO_BYTES = 1_500_000;
@@ -91,7 +93,9 @@ export interface ExtractedProduct {
   model: string;
   categoryId: string;
   /** Opciones visibles en las fotos/etiqueta (talla, color, capacidad…). Vacío si no se ven. */
-  options: { name: string; values: string[] }[];
+  options: { name: string; values: string[]; /** Color (#RRGGBB) de cada valor, solo para opciones de color. */ hex?: Record<string, string> }[];
+  /** Propiedades fijas que SE VEN en las fotos o la etiqueta (material, medidas, composición…). */
+  specs: Spec[];
   /** Precio solo si está IMPRESO en la etiqueta (en USD). null si no aparece. */
   price: number | null;
   /** Qué no se pudo leer, en lenguaje de la persona («talla», «precio»…). */
@@ -120,7 +124,8 @@ export function buildExtractionPrompt(categories: CategoryRef[], hint: string): 
     '- "seoDescription": descripción para Google, máx. 155 caracteres, clara y con motivo para hacer clic.',
     '- "price": solo si hay un precio impreso en la etiqueta; número en dólares. Si no, null.',
     '- "categoryId": elige UN id exacto de la lista, o cadena vacía si ninguna encaja.',
-    '- "options": talla, color, capacidad, sabor… solo si se ven o se leen.',
+    '- "options": talla, color, capacidad, sabor… solo si se ven o se leen. Para una opción de color, en "colors" da el color real de cada valor como [{label, hex}] con hex #RRGGBB tomado de lo que se ve; para otras opciones deja "colors" vacío.',
+    '- "specs": propiedades fijas del producto como pares nombre/valor cortos (ej. Material: Algodón 100%, Medidas: 30 x 20 cm, Capacidad: 500 ml, Cuidado: Lavar a 30 °C). Entre 2 y 8, solo las que se ven o se leen en las fotos o la etiqueta; si no hay datos reales, devuelve una lista vacía. No repitas aquí lo que ya es una opción (talla, color) ni inventes garantías, origen ni medidas.',
     '- El código/SKU lo pone el personal: no lo incluyas.',
     `Categorías disponibles:\n${cats}`,
     hint ? `Indicación de la persona (úsala como contexto, pero las fotos mandan): ${hint}` : '',
@@ -142,8 +147,16 @@ export function parseExtraction(raw: string, categories: CategoryRef[]): Extract
     .slice(0, 4)
     .map((o) => {
       const x = (o && typeof o === 'object' ? o : {}) as Record<string, unknown>;
-      const values = (Array.isArray(x.values) ? x.values : []).map((v) => s(v, 30)).filter(Boolean);
-      return { name: s(x.name, 30), values: [...new Set(values)].slice(0, 12) };
+      const values = [...new Set((Array.isArray(x.values) ? x.values : []).map((v) => s(v, 30)).filter(Boolean))].slice(0, 12);
+      const hex: Record<string, string> = {};
+      for (const c of Array.isArray(x.colors) ? x.colors : []) {
+        const cc = (c && typeof c === 'object' ? c : {}) as Record<string, unknown>;
+        const label = s(cc.label, 30);
+        const h = normalizeHex(cc.hex);
+        // Solo colores de valores que existen en la opción (la IA no agrega valores nuevos por esta vía).
+        if (h && values.includes(label)) hex[label] = h;
+      }
+      return { name: s(x.name, 30), values, ...(Object.keys(hex).length ? { hex } : {}) };
     })
     .filter((o) => o.name && o.values.length);
   const priceNum = typeof r.price === 'number' ? r.price : typeof r.price === 'string' ? Number(r.price.replace(',', '.')) : NaN;
@@ -159,6 +172,10 @@ export function parseExtraction(raw: string, categories: CategoryRef[]): Extract
     model: s(r.model, 60),
     categoryId: ids.has(catId) ? catId : '',
     options,
+    specs: cleanSpecs(Array.isArray(r.specs) ? r.specs.map((p) => {
+      const x = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>;
+      return { label: x.label ?? x.name, value: x.value };
+    }) : []).slice(0, 8),
     price: Number.isFinite(priceNum) && priceNum > 0 && priceNum < 1_000_000 ? Math.round(priceNum * 100) / 100 : null,
     missing: (Array.isArray(r.missing) ? r.missing : []).map((m) => s(m, 40)).filter(Boolean).slice(0, 10),
     confidence: Math.min(1, Math.max(0, conf)),
@@ -179,7 +196,7 @@ export interface SeoPatch { title?: string; description?: string; [k: string]: u
 
 export interface DraftPatch {
   name?: string; subtitle?: string; description?: string; categoryId?: string;
-  price?: number; options?: { name: string; values: { label: string }[] }[]; seo?: SeoPatch;
+  price?: number; options?: { name: string; values: { label: string; hex?: string }[] }[]; specs?: Spec[]; seo?: SeoPatch;
 }
 
 /**
@@ -188,7 +205,7 @@ export interface DraftPatch {
  * El código (SKU) nunca se toca: lo gestiona el personal. El precio solo cambia si estaba impreso en la etiqueta.
  */
 export function mergeIntoDraft(
-  current: { name: string; subtitle?: string; description?: string; categoryId: string; price: number; options: { name: string; values: unknown[] }[]; seo?: SeoPatch },
+  current: { name: string; subtitle?: string; description?: string; categoryId: string; price: number; options: { name: string; values: unknown[] }[]; specs?: Spec[]; seo?: SeoPatch },
   ex: ExtractedProduct,
   overwrite = false,
 ): { patch: DraftPatch; filled: string[] } {
@@ -201,7 +218,15 @@ export function mergeIntoDraft(
   if (can(current.description, ex.description)) put('description', ex.description, 'descripción');
   if (overwrite ? !!ex.categoryId : !current.categoryId && !!ex.categoryId) put('categoryId', ex.categoryId, 'categoría');
   if (ex.price !== null && (overwrite || !(current.price > 0))) put('price', ex.price, 'precio');
-  if (ex.options.length && (overwrite || current.options.length === 0)) put('options', ex.options.map((o) => ({ name: o.name, values: o.values.map((label) => ({ label })) })), 'opciones');
+  if (ex.options.length && (overwrite || current.options.length === 0)) {
+    put('options', ex.options.map((o) => ({ name: o.name, values: o.values.map((label) => (o.hex?.[label] ? { label, hex: o.hex[label]! } : { label })) })), ex.options.some((o) => o.hex) ? 'opciones (con colores)' : 'opciones');
+  }
+  if (ex.specs.length) {
+    const cur = current.specs ?? [];
+    // Sin overwrite no se pisa nada: se agregan solo las propiedades cuyo nombre aún no existe. Con overwrite se reemplazan todas.
+    const next = overwrite ? ex.specs : mergeSpecs(cur, ex.specs);
+    if (overwrite || next.length > cleanSpecs(cur).length) put('specs', next, 'propiedades');
+  }
   const seo: SeoPatch = { ...(current.seo ?? {}) };
   let seoFilled = false;
   if (can(current.seo?.title, ex.seoTitle)) { seo.title = ex.seoTitle; seoFilled = true; }

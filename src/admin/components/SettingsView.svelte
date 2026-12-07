@@ -3,6 +3,7 @@
   import { untrack } from 'svelte';
   import type { SeoMeta, StoreConfig } from '../../types.ts';
   import { normalizePhone } from '../../lib/whatsapp.ts';
+  import { cleanLocal, isForeign, phoneError, toLocal, toStored } from '../../lib/phone.ts';
   import { allowed, categories, collections, config, products, repo, saveConfig } from '../state.ts';
   import { cleanSeo, getSeoGenerator, pageSuggestion } from '../../lib/seo-assistant.ts';
   import type { PageKind } from '../../lib/seo-assistant.ts';
@@ -44,10 +45,12 @@
   });
   const dirty = $derived(stableJson(candidate) !== stableJson($config));
   const errors = $derived({
-    phone: normalizePhone(draft.checkout.phone).length < 10 ? 'Escribe un número de WhatsApp válido, con código de país (ej. 58414…).' : '',
+    phone: phoneError(draft.checkout.phone),
     rate: draft.money.secondary && rateMode === 'manual' && !(rate > 0) ? 'La tasa debe ser mayor que 0.' : '',
   });
   const valid = $derived(!errors.phone && !errors.rate);
+  // Número de otro país ya guardado: se deja tal cual hasta que la persona lo borre.
+  let foreignNow = $state(isForeign($config?.checkout.phone));
   const inv = $derived(normalizeInventory(draft.inventory));
   function setInv(key: keyof InventorySettings, e: Event) {
     const input = e.currentTarget as HTMLInputElement;
@@ -125,13 +128,24 @@
   }
 </script>
 
-<div style="max-width:640px">
-  <section class="card">
-    <h2>Pedidos por WhatsApp</h2>
+<div class="two-col">
+<div class="col">
+  <details class="acc" open>
+    <summary>Pedidos por WhatsApp</summary>
+    <div class="acc-body">
     <div class="field" style="margin-top:12px">
-      <label for="s-phone">Número de WhatsApp de la tienda</label>
-      <input id="s-phone" type="tel" inputmode="tel" bind:value={draft.checkout.phone} aria-invalid={showErrors && !!errors.phone} />
-      {#if showErrors && errors.phone}<span class="err">{errors.phone}</span>{:else}<span class="hint">Aquí llegan los pedidos de tus clientes.</span>{/if}
+      <span class="label" id="s-phone-l">Número de WhatsApp de la tienda</span>
+      <!-- Tabla de dos columnas: el código de país va fijo y resaltado como cabecera; al lado se escribe el número. -->
+      <div class="phone-table" role="group" aria-labelledby="s-phone-l">
+        <span class="phone-head" aria-hidden="true">Código</span>
+        <span class="phone-head" aria-hidden="true">Número</span>
+        <span class="phone-code" id="s-phone-cc" aria-label="Código de Venezuela, más cincuenta y ocho">{foreignNow ? '—' : '+58'}</span>
+        <input id="s-phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength={foreignNow ? 20 : 10}
+          value={toLocal(draft.checkout.phone)} placeholder="414 1234567" aria-describedby="s-phone-cc s-phone-h" aria-invalid={showErrors && !!errors.phone}
+          oninput={(e) => { const v = foreignNow ? e.currentTarget.value.replace(/\D/g, '') : cleanLocal(e.currentTarget.value); e.currentTarget.value = v; draft.checkout.phone = foreignNow ? v : toStored(v); if (!v) foreignNow = false; }} />
+      </div>
+      {#if showErrors && errors.phone}<span class="err" id="s-phone-h">{errors.phone}</span>
+      {:else}<span class="hint" id="s-phone-h">{foreignNow ? 'Tu número guardado no es de Venezuela (+58); se respeta tal cual. Bórralo para escribir uno nuevo.' : 'Escribe solo los 10 dígitos, sin el 0 del inicio. Aquí llegan los pedidos de tus clientes.'}</span>{/if}
     </div>
     <div class="field">
       <label for="s-ful">Formas de entrega <span class="muted">(una por línea)</span></label>
@@ -146,10 +160,30 @@
       <label for="s-note">Nota para el cliente al comprar <span class="muted">(opcional)</span></label>
       <input id="s-note" type="text" bind:value={draft.checkout.note} />
     </div>
-  </section>
+    </div>
+  </details>
 
-  <section class="card">
-    <h2>Precios</h2>
+  <details class="acc">
+    <summary>Inventario</summary>
+    <div class="acc-body">
+    <p class="muted small">Valores generales para avisarte antes de que se acabe un producto. El lead time se puede ajustar por producto en la pestaña Inventario.</p>
+    <div class="cols2">
+      <div class="field"><label for="i-win">Días de ventas a mirar</label><input id="i-win" type="text" inputmode="numeric" value={inv.windowDays} onchange={(e) => setInv('windowDays', e)} /><span class="hint">Entre 7 y 180. Con más días, el promedio es más estable.</span></div>
+      <div class="field"><label for="i-lt">Lead time general (días)</label><input id="i-lt" type="text" inputmode="numeric" value={inv.leadTime} onchange={(e) => setInv('leadTime', e)} /><span class="hint">Lo que tarda tu proveedor en entregar.</span></div>
+    </div>
+    <p class="small" style="margin:6px 0 4px"><b>Colchón de seguridad</b> (días extra de venta que quieres tener de reserva)</p>
+    <div class="cols2">
+      <div class="field"><label for="i-sa">Productos clase A</label><input id="i-sa" type="text" inputmode="numeric" value={inv.safetyA} onchange={(e) => setInv('safetyA', e)} /></div>
+      <div class="field"><label for="i-sb">Clase B</label><input id="i-sb" type="text" inputmode="numeric" value={inv.safetyB} onchange={(e) => setInv('safetyB', e)} /></div>
+      <div class="field"><label for="i-sc">Clase C</label><input id="i-sc" type="text" inputmode="numeric" value={inv.safetyC} onchange={(e) => setInv('safetyC', e)} /></div>
+    </div>
+    </div>
+  </details>
+</div>
+<div class="col">
+  <details class="acc" open>
+    <summary>Precios</summary>
+    <div class="acc-body">
     <p class="muted small">Tus productos van en USD. Puedes mostrar también el equivalente en bolívares.</p>
     <label class="switch"><input type="checkbox" checked={!!draft.money.secondary} onchange={(e) => toggleSecondary(e.currentTarget.checked)} />Mostrar precio en bolívares</label>
     {#if draft.money.secondary}
@@ -168,25 +202,12 @@
         <div class="field"><label for="s-sym">Símbolo</label><input id="s-sym" type="text" bind:value={draft.money.secondary.symbol} /></div>
       </div>
     {/if}
-  </section>
-
-  <section class="card" aria-labelledby="h-inv">
-    <h2 id="h-inv">Inventario</h2>
-    <p class="muted small">Valores generales para avisarte antes de que se acabe un producto. El lead time se puede ajustar por producto en la pestaña Inventario.</p>
-    <div class="cols2">
-      <div class="field"><label for="i-win">Días de ventas a mirar</label><input id="i-win" type="text" inputmode="numeric" value={inv.windowDays} onchange={(e) => setInv('windowDays', e)} /><span class="hint">Entre 7 y 180. Con más días, el promedio es más estable.</span></div>
-      <div class="field"><label for="i-lt">Lead time general (días)</label><input id="i-lt" type="text" inputmode="numeric" value={inv.leadTime} onchange={(e) => setInv('leadTime', e)} /><span class="hint">Lo que tarda tu proveedor en entregar.</span></div>
     </div>
-    <p class="small" style="margin:6px 0 4px"><b>Colchón de seguridad</b> (días extra de venta que quieres tener de reserva)</p>
-    <div class="cols2">
-      <div class="field"><label for="i-sa">Productos clase A</label><input id="i-sa" type="text" inputmode="numeric" value={inv.safetyA} onchange={(e) => setInv('safetyA', e)} /></div>
-      <div class="field"><label for="i-sb">Clase B</label><input id="i-sb" type="text" inputmode="numeric" value={inv.safetyB} onchange={(e) => setInv('safetyB', e)} /></div>
-      <div class="field"><label for="i-sc">Clase C</label><input id="i-sc" type="text" inputmode="numeric" value={inv.safetyC} onchange={(e) => setInv('safetyC', e)} /></div>
-    </div>
-  </section>
+  </details>
 
-  <section class="card" aria-labelledby="h-seo">
-    <h2 id="h-seo">Buscadores y redes (SEO)</h2>
+  <details class="acc">
+    <summary>Buscadores y redes (SEO)</summary>
+    <div class="acc-body">
     <p class="muted small">Así se ve tu tienda en Google y al compartir un enlace por WhatsApp o redes. Lo que dejes vacío se completa solo. Cada producto tiene su propio SEO dentro de su ficha.</p>
 
     <details class="acc" open>
@@ -221,7 +242,9 @@
           canSuggest={$allowed('assistant')} suggest={suggestFor('collections')} />
       </div>
     </details>
-  </section>
+    </div>
+  </details>
+</div>
 </div>
 
 <SaveBar {dirty} {busy} onsave={save} ondiscard={reset} />

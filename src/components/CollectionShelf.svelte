@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import ProductCard from './ProductCard.svelte';
   import Icon from './Icon.svelte';
+  import { revealArrows } from '../lib/reveal-arrows.ts';
   import type { MoneyConfig, Product } from '../types.ts';
   import { plural } from '../lib/format.ts';
   import { makeUrls } from '../lib/urls.ts';
@@ -146,7 +147,7 @@
     </a>
   </div>
 
-  <div class="pager-viewport">
+  <div class="pager-viewport" use:revealArrows>
     <!-- tabindex=0: permite avanzar entre grupos con las flechas del teclado o gesto horizontal -->
     <div
       class="pager-track"

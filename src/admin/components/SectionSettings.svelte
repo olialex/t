@@ -8,9 +8,10 @@
   import Icon from '../../components/Icon.svelte';
   import ImageUploader from './ImageUploader.svelte';
   import IconPicker from './IconPicker.svelte';
+  import SocialsEditor from './SocialsEditor.svelte';
   import CtaEditor from './CtaEditor.svelte';
   import { categories, collections, iconLibrary } from '../state.ts';
-  import { MAX_SOCIALS, NETWORKS, guessNetwork, normalizeSocialHref } from '../../lib/socials.ts';
+  import { NETWORKS } from '../../lib/socials.ts';
 
   let { draft = $bindable(), section, label, premium, onback }: {
     draft: StoreConfig; section: SectionKey; label: string; premium: boolean; onback: () => void;
@@ -39,20 +40,8 @@
     draft.categoryVisuals = next;
   }
 
-  // ---- Redes sociales de «Sobre nosotros» ----
+  // ---- Redes sociales de «Sobre nosotros» (también salen en el pie de página, salvo que allí se elijan otras) ----
   const socials = $derived(draft.about.socials ?? []);
-  function addSocial() {
-    if (socials.length < MAX_SOCIALS) draft.about.socials = [...socials, { label: '', href: '', network: 'instagram' }];
-  }
-  function removeSocial(i: number) { draft.about.socials = socials.filter((_, k) => k !== i); }
-  function fixSocial(i: number) {
-    // Al salir del campo: se arregla el enlace (agrega https://) y, si era «web», se adivina la red.
-    const it = socials[i]; if (!it) return;
-    const href = normalizeSocialHref(it.href, it.network);
-    if (!href) return;
-    it.href = href.startsWith('mailto:') || href.startsWith('tel:') ? it.href : href;
-    if (!it.network || it.network === 'web') it.network = guessNetwork(href);
-  }
 
   // ---- Colecciones del inicio ----
   const MAX_HOME = 2; // Novedades y Ofertas son automáticas; caben hasta 2 colecciones más.
@@ -251,19 +240,8 @@
       </div>
 
       <h3 style="margin:14px 0 6px">Redes sociales</h3>
-      <p class="small muted" style="margin:0 0 8px">Aparecen en esta sección y en tu página «Nosotros». Añade las que quieras.</p>
-      {#each socials as sc, i (i)}
-        <div class="card" style="margin-bottom:8px">
-          <div class="field"><span class="label">Icono</span>
-            <IconPicker idBase={`so-${i}`} label="Icono de la red" value={sc.network ?? 'web'} builtin={NETWORK_ICONS} library={$iconLibrary} onpick={(val) => (sc.network = val || 'web')} /></div>
-          <div class="cols2">
-            <div class="field"><label for={`so-l-${i}`}>Texto <span class="muted">(opcional)</span></label><input id={`so-l-${i}`} type="text" bind:value={sc.label} placeholder="Instagram" /></div>
-            <div class="field"><label for={`so-h-${i}`}>Enlace, correo o teléfono</label><input id={`so-h-${i}`} type="text" bind:value={sc.href} onblur={() => fixSocial(i)} placeholder="instagram.com/mi_tienda" /></div>
-          </div>
-          <button type="button" class="btn ghost sm" onclick={() => removeSocial(i)}><Icon name="trash" size={16} />Quitar</button>
-        </div>
-      {/each}
-      <button type="button" class="btn ghost sm" disabled={socials.length >= MAX_SOCIALS} onclick={addSocial}><Icon name="plus" size={16} />Añadir red social</button>
+      <p class="small muted" style="margin:0 0 8px">Aparecen en esta sección, en tu página «Nosotros» y en el pie de página. Añade las que quieras.</p>
+      <SocialsEditor socials={socials} idBase="about-so" onchange={(v) => (draft.about.socials = v)} />
     {/if}
   </fieldset>
 

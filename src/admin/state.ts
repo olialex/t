@@ -14,6 +14,7 @@ import { isRedundant, stableJson, type Held } from '../lib/sync/held.ts';
 import { keyOf, mergePanel, overlayConfig, overlayOrders, overlayProducts, type ImportPayload, type SavePayload } from './sync-actions.ts';
 import { isValidTenantSlug } from '../lib/urls.ts';
 import { readEnv } from '../lib/env.ts';
+import { deleteBlockedReason, productCounts, validateCategory } from '../lib/category-admin.ts';
 
 /**
  * ESTADO DEL PANEL (compartido por todas las pantallas)
@@ -409,4 +410,33 @@ export async function saveConfig(next: StoreConfig): Promise<StoreConfig | null>
 
 export async function refreshCategories() {
   categories.set(await get(repo)!.listCategories());
+}
+
+/** Crea o edita una categoría (se guarda al momento, no pasa por la cola). Devuelve null si no se pudo (ya avisó el motivo). */
+export async function saveCategory(c: { id?: string; name: string; parentId: string | null }): Promise<Category | null> {
+  const problem = validateCategory(c, get(categories));
+  if (problem) { notify(problem, 'error'); return null; }
+  try {
+    const saved = await get(repo)!.saveCategory({ ...(c.id ? get(categories).find((x) => x.id === c.id) : undefined), id: c.id, name: c.name.replace(/\s+/g, ' ').trim(), parentId: c.parentId });
+    await refreshCategories();
+    notify(c.id ? 'Categoría actualizada' : 'Categoría creada');
+    return saved;
+  } catch (e) {
+    notify(errText(e), 'error');
+    return null;
+  }
+}
+
+export async function deleteCategory(id: string): Promise<boolean> {
+  const why = deleteBlockedReason(id, get(categories), productCounts(get(products)));
+  if (why) { notify(why, 'error'); return false; }
+  try {
+    await get(repo)!.deleteCategory(id);
+    await refreshCategories();
+    notify('Categoría eliminada');
+    return true;
+  } catch (e) {
+    notify(errText(e), 'error');
+    return false;
+  }
 }

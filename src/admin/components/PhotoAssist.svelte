@@ -16,7 +16,7 @@
     onapply,
   }: {
     /** Lo que ya hay en el formulario (para no pisarlo). */
-    current: { name: string; subtitle?: string; description?: string; categoryId: string; price: number; options: { name: string; values: unknown[] }[]; seo?: { title?: string; description?: string } };
+    current: { name: string; subtitle?: string; description?: string; categoryId: string; price: number; options: { name: string; values: unknown[] }[]; specs?: { label: string; value: string }[]; seo?: { title?: string; description?: string } };
     images: Img[];
     onapply: (patch: DraftPatch) => void;
   } = $props();
@@ -91,8 +91,10 @@
       const room = Math.max(0, 6 - images.length);
       const add: Img[] = [];
       let n = images.length + 1;
+      // Con foto limpia (fondo blanco) se guarda SOLO esa: antes quedaban las dos y parecía una foto duplicada.
+      // Sin foto limpia se guardan las fotos que subiste.
       if (res.image && room > 0) add.push(await upload(fromBase64(res.image.data, res.image.mime), alt, n++, alt));
-      for (const f of files) {
+      else for (const f of files) {
         if (add.length >= room) break;
         add.push(await upload(f, alt, n++, alt));
       }

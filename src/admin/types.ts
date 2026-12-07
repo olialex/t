@@ -65,6 +65,8 @@ export interface AdminProduct {
   images: Img[];
   options: ProductOption[];
   specs: { label: string; value: string }[];
+  /** Ids de productos que se venden bien juntos (máx. 4). */
+  related?: string[];
   position: number;
   /** ISO. Lo pone el servidor; se usa para ignorar cambios viejos del tiempo real. */
   updatedAt: string;

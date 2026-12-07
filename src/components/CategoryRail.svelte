@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
+  import { revealArrows } from '../lib/reveal-arrows.ts';
   import type { Category, CategoryVisual, Product } from '../types.ts';
   import { libSvg } from '../lib/svg.ts';
   import { buildCategoryTree, isOnSale } from '../lib/filters.ts';
@@ -98,7 +99,7 @@
   });
 </script>
 
-<nav class="rail-wrap" aria-label="Categorías">
+<nav class="rail-wrap" aria-label="Categorías" use:revealArrows>
   <ul class="rail-list" bind:this={track} onscroll={syncArrows}>
     {#each items as item (item.id)}
       <li class="rail-li">
