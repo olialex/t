@@ -1,5 +1,6 @@
-import type { Collection, HomeConfig, Product, SeoMeta, Storefront } from '../types.ts';
+import type { Collection, HomeConfig, MerchandisingConfig, Product, SeoMeta, Storefront } from '../types.ts';
 import { isOnSale } from './filters.ts';
+import { DEFAULT_NEW_PRODUCT_DAYS, normalizeMerchandising, sortCollectionItems } from './merchandising.ts';
 
 /**
  * COLECCIONES
@@ -13,8 +14,8 @@ import { isOnSale } from './filters.ts';
 
 export const NEWS_SLUG = 'novedades';
 export const OFFERS_SLUG = 'ofertas';
-/** Un producto es «nuevo» durante estos días desde que se creó. */
-export const NEWS_DAYS = 45;
+/** Un producto es «nuevo» durante estos días desde que se creó (valor por defecto si no se configura otro). */
+export const NEWS_DAYS = DEFAULT_NEW_PRODUCT_DAYS;
 export const NEWS_LIMIT = 12;
 /** Máximo de colecciones en el inicio («menos es más»). */
 export const HOME_MAX_SHELVES = 4;
@@ -48,9 +49,9 @@ export function isActiveNow(c: Pick<Collection, 'startsAt' | 'endsAt'>, now: Dat
   return !(from !== null && t < from) && !(to !== null && t > to);
 }
 
-/** Lo más reciente primero. Sin fecha, solo cuenta si el comerciante le puso la etiqueta «Nuevo». */
-export function newProducts(products: Product[], now: Date = new Date()): Product[] {
-  const limit = now.getTime() - NEWS_DAYS * DAY;
+/** Lo más reciente primero según los días configurados para novedades. */
+export function newProducts(products: Product[], now: Date = new Date(), maxDays = NEWS_DAYS): Product[] {
+  const limit = now.getTime() - maxDays * DAY;
   const dated = (p: Product) => (p.createdAt ? Date.parse(p.createdAt) : NaN);
   return products
     .filter((p) => {
@@ -61,30 +62,63 @@ export function newProducts(products: Product[], now: Date = new Date()): Produc
     .slice(0, NEWS_LIMIT);
 }
 
-/** Todas las colecciones que existen HOY para la tienda, ya con sus productos. Orden: Novedades, Ofertas, manuales. */
+/** Todas las colecciones que existen HOY para la tienda, ya ordenadas por reglas de estante. Orden: Novedades, Ofertas, manuales. */
 export function resolveCollections(
-  store: Pick<Storefront, 'collections' | 'products'> & { config: Pick<Storefront['config'], 'home'> },
+  store: Pick<Storefront, 'collections' | 'products'> & {
+    config: Pick<Storefront['config'], 'home'> & { merchandising?: Partial<MerchandisingConfig> | null };
+  },
   now: Date = new Date(),
 ): ResolvedCollection[] {
+  const nowMs = now.getTime();
   const byId = new Map(store.products.map((p) => [p.id, p]));
   const home: HomeConfig = store.config.home ?? { news: true, offers: true, collectionIds: [] };
+  const merch = normalizeMerchandising(store.config.merchandising);
 
   const manual: ResolvedCollection[] = store.collections
     .filter((c) => isActiveNow(c, now))
-    .map((c) => ({
-      id: c.id, slug: c.slug, title: c.title, kicker: c.kicker, subtitle: c.subtitle, seo: c.seo,
-      kind: 'manual' as const, startsAt: c.startsAt, endsAt: c.endsAt,
-      items: c.productIds.map((id) => byId.get(id)).filter((p): p is Product => !!p),
-    }))
+    .map((c) => {
+      const rawItems = c.productIds.map((id) => byId.get(id)).filter((p): p is Product => !!p);
+      return {
+        id: c.id,
+        slug: c.slug,
+        title: c.title,
+        kicker: c.kicker,
+        subtitle: c.subtitle,
+        seo: c.seo,
+        kind: 'manual' as const,
+        startsAt: c.startsAt,
+        endsAt: c.endsAt,
+        items: sortCollectionItems(c.id, rawItems, c.merchandising, merch, nowMs),
+      };
+    })
     .filter((c) => c.items.length > 0);
 
   const taken = new Set(manual.map((c) => c.slug));
   const auto: ResolvedCollection[] = [];
   if (home.news && !taken.has(NEWS_SLUG)) {
-    auto.push({ id: 'auto:news', slug: NEWS_SLUG, title: 'Novedades', kicker: 'Recién llegado', subtitle: 'Lo último que sumamos a la tienda.', kind: 'auto', items: newProducts(store.products, now) });
+    const newsRaw = newProducts(store.products, now, merch.newDays);
+    const newsRule = merch.collectionRules?.['auto:news'] ?? { strategy: 'new-first' as const };
+    auto.push({
+      id: 'auto:news',
+      slug: NEWS_SLUG,
+      title: 'Novedades',
+      kicker: 'Recién llegado',
+      subtitle: 'Lo último que sumamos a la tienda.',
+      kind: 'auto',
+      items: sortCollectionItems('auto:news', newsRaw, newsRule, merch, nowMs),
+    });
   }
   if (home.offers && !taken.has(OFFERS_SLUG)) {
-    auto.push({ id: 'auto:offers', slug: OFFERS_SLUG, title: 'Ofertas', kicker: 'Precios rebajados', subtitle: 'Aprovecha mientras duren.', kind: 'auto', items: store.products.filter(isOnSale) });
+    const offerRaw = store.products.filter((p) => isOnSale(p, nowMs));
+    auto.push({
+      id: 'auto:offers',
+      slug: OFFERS_SLUG,
+      title: 'Ofertas',
+      kicker: 'Precios rebajados',
+      subtitle: 'Aprovecha mientras duren.',
+      kind: 'auto',
+      items: sortCollectionItems('auto:offers', offerRaw, merch.collectionRules?.['auto:offers'], merch, nowMs),
+    });
   }
   return [...auto.filter((c) => c.items.length > 0), ...manual];
 }

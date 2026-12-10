@@ -1,20 +1,32 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import type { MoneyConfig, Product } from '../types.ts';
+  import type { MerchandisingConfig, MoneyConfig, Product } from '../types.ts';
   import { formatPrice, formatSecondary } from '../lib/format.ts';
   import { isOnSale } from '../lib/filters.ts';
-  import { discountPercent, uniqueGallery } from '../lib/product-presentation.ts';
+  import { discountPercent, resolveProductBadge, uniqueGallery } from '../lib/product-presentation.ts';
   import { addToCart, openProduct, showToast, openPanel } from '../stores/index.ts';
   import { makeUrls } from '../lib/urls.ts';
   import Icon from './Icon.svelte';
 
-  let { product, money, base, eager = false }: { product: Product; money: MoneyConfig; base: string; eager?: boolean } =
-    $props();
+  let {
+    product,
+    money,
+    base,
+    eager = false,
+    merchandising,
+  }: {
+    product: Product;
+    money: MoneyConfig;
+    base: string;
+    eager?: boolean;
+    merchandising?: MerchandisingConfig;
+  } = $props();
 
   const href = $derived(makeUrls(base).product(product.slug));
   const primary = $derived(uniqueGallery(product.gallery, product.image)[0]);
   const onSale = $derived(isOnSale(product));
   const discount = $derived(discountPercent(product));
+  const autoBadge = $derived(resolveProductBadge(product, { merchandising }));
   const secondary = $derived(formatSecondary(product.price, money));
 
   let justAdded = $state(false);
@@ -59,14 +71,16 @@
       </span>
     {/if}
 
-    {#if !product.inStock}
-      <span class="chip chip--muted">Agotado</span>
-    {:else if discount}
-      <span class="chip chip--sale">-{discount}%</span>
-    {:else if onSale}
-      <span class="chip chip--sale">Oferta</span>
-    {:else if product.badge}
-      <span class="chip">{product.badge}</span>
+    {#if autoBadge}
+      <span
+        class="chip"
+        class:chip--muted={autoBadge.kind === 'out'}
+        class:chip--sale={autoBadge.kind === 'sale'}
+        class:chip--new={autoBadge.kind === 'new'}
+        class:chip--popular={autoBadge.kind === 'popular'}
+      >
+        {autoBadge.label}
+      </span>
     {/if}
   </button>
 
@@ -81,6 +95,7 @@
         {#if onSale && product.compareAtPrice}
           <s class="price-old"><span class="sr-only">Antes </span>{formatPrice(product.compareAtPrice, money)}</s>
         {/if}
+        {#if discount}<span class="price-pct">-{discount}%</span>{/if}
         {#if secondary}<span class="price-alt">{secondary}</span>{/if}
       </p>
 

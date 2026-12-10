@@ -60,7 +60,11 @@ export const POST: APIRoute = async ({ request, locals, clientAddress }) => {
       return apiJson({ ok: false, error: 'disabled', message: 'El asistente no está disponible en esta tienda.' }, 404);
     }
     const resolved = resolveCollections(
-      { collections: store.collections, products: store.products, config: { home: store.config.home } },
+      {
+        collections: store.collections,
+        products: store.products,
+        config: { home: store.config.home, merchandising: store.config.merchandising },
+      },
       new Date(),
     );
     const collections = homeShelves(resolved, store.config.home, 12);

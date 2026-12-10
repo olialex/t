@@ -3,6 +3,8 @@
  * (menos peso = tienda más rápida y menos Storage).
  */
 
+import { slugifyText } from './filters.ts';
+
 /** Tamaño final que cabe en `max` x `max` conservando proporción. Nunca agranda. */
 export function fitWithin(width: number, height: number, max: number): { width: number; height: number } {
   if (width <= 0 || height <= 0) return { width: 0, height: 0 };
@@ -53,14 +55,7 @@ export const THUMB = { max: 480, quality: 0.75, maxBytes: 120 * 1024 } as const;
  * Solo se renombra al SUBIR la foto (cambiar el nombre del producto después no cambia fotos ya subidas).
  */
 export function imageFileName(base: string, n: number, ext = 'webp'): string {
-  const slug =
-    base
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 60) || 'foto';
+  const slug = slugifyText(base, 60, 'foto');
   return `${slug}-${Math.max(1, Math.floor(n))}.${ext}`;
 }
 

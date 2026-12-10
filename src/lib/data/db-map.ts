@@ -1,8 +1,8 @@
 import { normalizeSocials } from '../socials.ts';
+import { normalizeMerchandising } from '../merchandising.ts';
+import { safeCssBgUrl } from '../urls.ts';
 import type { AdminProduct, Order, OrderItem, OrderStatus } from '../../admin/types.ts';
 import type { Category, Collection, Img, ProductOption, StoreConfig, ThemeConfig } from '../../types.ts';
-import { cleanSpecs, normalizeHex } from '../product-props.ts';
-import { cleanRelated } from '../combo.ts';
 
 /**
  * TRADUCTOR ENTRE TU BASE DE DATOS (Supabase) Y EL PANEL / LA TIENDA
@@ -52,7 +52,7 @@ export function optionsFromFields(fields: unknown): ProductOption[] {
       name: str(f.name),
       values: (f.options as unknown[]).map((label) => {
         const l = str(label);
-        const hex = normalizeHex(colors[l]);
+        const hex = typeof colors[l] === 'string' ? colors[l] : undefined;
         return hex ? { label: l, hex } : { label: l };
       }),
     };
@@ -86,7 +86,6 @@ interface MetaIn {
   seo?: AdminProduct['seo'];
   previousSlugs?: string[];
   specs?: AdminProduct['specs'];
-  related?: string[];
   leadTime?: number;
 }
 
@@ -99,8 +98,6 @@ export function attributesFrom(p: MetaIn & Pick<AdminProduct, 'options' | 'forei
   if (p.seo && (p.seo.title || p.seo.description || p.seo.image)) meta.seo = p.seo;
   if (p.previousSlugs?.length) meta.previousSlugs = p.previousSlugs;
   if (p.specs?.length) meta.specs = p.specs;
-  const related = cleanRelated(p.related);
-  if (related.length) meta.related = related;
   if (p.leadTime !== undefined && Number.isFinite(p.leadTime)) meta.leadTime = Math.max(0, Math.min(120, Math.round(p.leadTime)));
   return {
     ...(p.foreign?.rest ?? {}),
@@ -157,13 +154,15 @@ export function productFromRow(r: Row, supabaseUrl: string, now: number = Date.n
     active: r.is_active !== false,
     images,
     options: optionsFromFields(fields),
-    specs: cleanSpecs(meta.specs),
+    specs: Array.isArray(meta.specs) ? meta.specs : [],
     position: Number(r.sort_order) || 0,
     updatedAt: str(r.updated_at),
     createdAt: str(r.created_at) || undefined,
   };
-  const related = cleanRelated(meta.related);
-  if (related.length) p.related = related;
+  if (p.compareAtPrice && p.compareAtPrice > p.price && r.offer_ends_at) {
+    const ends = Date.parse(String(r.offer_ends_at));
+    if (Number.isFinite(ends) && ends > now) p.offerEndsAt = new Date(ends).toISOString();
+  }
   if (meta.subtitle) p.subtitle = str(meta.subtitle);
   if (r.description) p.description = str(r.description);
   if (meta.sku) p.sku = str(meta.sku);
@@ -176,13 +175,16 @@ export function productFromRow(r: Row, supabaseUrl: string, now: number = Date.n
 
 /** Producto del panel -> una fila para la función `save_products`. */
 export function productToRow(p: AdminProduct, supabaseUrl: string): Row {
+  const pricing = pricingToColumns(p.price, p.compareAtPrice);
+  const ends = pricing.regular_price_usd !== null && p.offerEndsAt ? Date.parse(p.offerEndsAt) : NaN;
   return {
     id: p.id,
     category_id: p.categoryId || null,
     name: p.name.trim(),
     slug: p.slug,
     description: p.description ?? '',
-    ...pricingToColumns(p.price, p.compareAtPrice),
+    ...pricing,
+    offer_ends_at: Number.isFinite(ends) ? new Date(ends).toISOString() : null,
     stock: p.stock,
     is_active: p.active,
     attributes: attributesFrom(p),
@@ -306,7 +308,7 @@ export function mergeDeep<T>(a: T, b: unknown): T {
 
 const CONTENT_KEYS = [
   'name', 'tagline', 'logo', 'lang', 'money', 'checkout', 'sections', 'nav', 'hero', 'banner',
-  'assistant', 'about', 'highlights', 'testimonials', 'catalog', 'footer', 'home', 'seo', 'pagesSeo', 'inventory', 'categoryVisuals',
+  'assistant', 'about', 'highlights', 'testimonials', 'catalog', 'footer', 'home', 'merchandising', 'seo', 'pagesSeo', 'inventory', 'categoryVisuals',
 ] as const;
 
 /** Solo estas claves de `content` son de plan premium (la base también las vigila: tenant_settings_plan_guard). */
@@ -346,6 +348,7 @@ export function configFromRows(args: {
   // Redes y visuales de categorías: se limpian al leer (enlaces seguros, sin entradas rotas).
   out.about = { ...out.about, socials: normalizeSocials(out.about?.socials) };
   out.footer = { ...out.footer, socials: normalizeSocials(out.footer?.socials) };
+  out.merchandising = normalizeMerchandising(out.merchandising);
   if (!out.categoryVisuals || typeof out.categoryVisuals !== 'object' || Array.isArray(out.categoryVisuals)) out.categoryVisuals = {};
   if (!validNav(out.nav)) out.nav = structuredClone(defaults.nav);
   out.slug = slug;
@@ -353,6 +356,16 @@ export function configFromRows(args: {
   out.theme = sanitizeTheme(settings?.theme, defaults.theme);
   out.checkout = { ...out.checkout, phone: str(settings?.whatsapp_number) };
   out.assistant = { ...out.assistant, knowledge: str(settings?.ai_info) };
+  if (typeof out.assistant.personality === 'string') {
+    const cleanP = out.assistant.personality.trim().slice(0, 600);
+    if (cleanP) out.assistant.personality = cleanP;
+    else delete out.assistant.personality;
+  }
+  if (out.assistant.avatar) {
+    const safeSrc = safeCssBgUrl(out.assistant.avatar.src);
+    if (safeSrc) out.assistant.avatar = { src: safeSrc, alt: str(out.assistant.avatar.alt) };
+    else delete out.assistant.avatar;
+  }
 
   const mode: 'auto' | 'manual' = settings?.rate_mode === 'manual' ? 'manual' : 'auto';
   const showBs = settings?.show_bs !== false;

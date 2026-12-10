@@ -1,7 +1,8 @@
 <script lang="ts">
-  /** Sube imágenes: las reduce y convierte a WebP en el navegador, y las sube de una en una. */
+  /** Sube imágenes: deduplica archivos repetidos, convierte a WebP en el navegador y sube de una en una. */
   import type { Img } from '../../types.ts';
   import { THUMB, compressToWebp, imageFileName, validateImageFile } from '../../lib/image.ts';
+  import { dedupeAddedImages, fileSignature } from '../../lib/ai/product-photo.ts';
   import { notify, repo } from '../state.ts';
   import Icon from '../../components/Icon.svelte';
 
@@ -9,43 +10,69 @@
   let busy = $state(0);
   let over = $state(false);
   let input: HTMLInputElement | undefined = $state();
+  const inFlight = new Set<string>();
+  const uploadedDigests = new Set<string>();
 
-  // Firma de los archivos recién recibidos: si el navegador entrega el mismo archivo dos veces (doble evento), se ignora el repetido.
-  const recent = new Map<string, number>();
-  const sig = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
+  async function fileDigest(file: File): Promise<string> {
+    try {
+      if (typeof crypto !== 'undefined' && crypto.subtle) {
+        const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+        return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
+      }
+    } catch {
+      /* fallback */
+    }
+    return fileSignature(file);
+  }
 
   async function add(files: FileList | File[]) {
-    const now = Date.now();
-    for (const [k, t] of recent) if (now - t > 4000) recent.delete(k);
-    const fresh = [...files].filter((f) => {
-      const k = sig(f);
-      if (recent.has(k)) return false;
-      recent.set(k, now);
-      return true;
-    });
-    const list = fresh.slice(0, Math.max(0, max - images.length));
-    for (const file of list) {
+    const seenBatch = new Set<string>();
+    const queue: { file: File; sig: string }[] = [];
+    let skippedDup = 0;
+
+    for (const file of [...files]) {
       const problem = validateImageFile(file);
-      if (problem) { notify(problem, 'error'); continue; }
+      if (problem) {
+        notify(problem, 'error');
+        continue;
+      }
+      const sig = await fileDigest(file);
+      if (seenBatch.has(sig) || inFlight.has(sig) || uploadedDigests.has(sig)) {
+        skippedDup += 1;
+        continue;
+      }
+      seenBatch.add(sig);
+      queue.push({ file, sig });
+    }
+
+    if (skippedDup > 0) notify('Se omitieron imágenes duplicadas en la subida.');
+    const available = Math.max(0, max - images.length - inFlight.size);
+    const list = queue.slice(0, available);
+    if (queue.length > available) notify(`Máximo ${max} imágenes por producto.`, 'error');
+
+    for (const { file, sig } of list) {
+      inFlight.add(sig);
       busy += 1;
       try {
         const blob = await compressToWebp(file);
-        // El archivo se renombra con el título del producto (camiseta-basica-2.webp): ayuda al buscador de imágenes.
         const fileName = imageFileName(altBase || file.name.replace(/\.[^.]+$/, ''), images.length + 1);
         const url = await $repo!.uploadImage(blob, fileName, kind);
         const img: Img = { src: url, alt: altBase };
         if (kind === 'product') {
-          // Miniatura aparte: las cards y el carrito cargan ~100 KB en vez de la foto completa.
           try {
             const small = await compressToWebp(file, THUMB.max, THUMB.quality, THUMB.maxBytes);
             img.thumb = await $repo!.uploadImage(small, fileName.replace(/(\.webp)$/, '-thumb$1'), kind);
-          } catch { /* sin miniatura: se usa la foto completa */ }
+          } catch {
+            /* sin miniatura: se usa la foto completa */
+          }
         }
-        // Misma imagen ya presente (misma dirección): no se agrega otra vez.
-        if (!images.some((x) => x.src === img.src)) images = [...images, img];
+        uploadedDigests.add(sig);
+        const unique = dedupeAddedImages(images, [img]);
+        if (unique.length) images = [...images, ...unique];
       } catch (e) {
         notify(e instanceof Error ? e.message : 'No se pudo subir la imagen.', 'error');
       } finally {
+        inFlight.delete(sig);
         busy -= 1;
       }
     }
@@ -69,11 +96,11 @@
 {#if images.length < max}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="drop" class:over ondragover={(e) => { e.preventDefault(); over = true; }} ondragleave={() => (over = false)}
-    ondrop={(e) => { e.preventDefault(); over = false; if (e.dataTransfer) void add(e.dataTransfer.files); }}>
+    ondrop={(e) => { e.preventDefault(); over = false; if (e.dataTransfer?.files) void add([...e.dataTransfer.files]); }}>
     <button type="button" class="btn ghost" onclick={() => input?.click()} disabled={busy > 0}>
       <Icon name="plus" size={18} />{busy > 0 ? 'Subiendo…' : 'Añadir fotos'}
     </button>
     <span class="hint">o arrástralas aquí · se optimizan solas (WebP)</span>
-    <input bind:this={input} type="file" accept="image/*" multiple hidden onchange={(e) => { const t = e.currentTarget; void add(t.files ?? []); t.value = ''; }} />
+    <input bind:this={input} type="file" accept="image/*" multiple hidden onchange={(e) => { const t = e.currentTarget; const picked = t.files ? [...t.files] : []; t.value = ''; void add(picked); }} />
   </div>
 {/if}

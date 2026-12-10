@@ -44,9 +44,12 @@ export function buildAssistantPrompt(
   const tree = buildCategoryTree(categories, products);
   const shown = products.slice(0, MAX_PROMPT_PRODUCTS);
 
+  const personality = (a.personality ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, 600);
+
   const lines: string[] = [
     `Eres "${a.name}", el asesor de ventas virtual de la tienda "${config.name}".`,
     TONE[a.tone],
+    ...(personality ? [`PERSONALIDAD Y ESTILO PROPIO DEL ASISTENTE: ${personality}`] : []),
     'Respondes en español, guiando de la mano al comprador con mensajes breves (máximo 4 frases) y claros.',
     '',
     'OBJETIVO COMO ASESOR DE VENTAS',

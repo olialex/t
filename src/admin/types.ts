@@ -55,6 +55,8 @@ export interface AdminProduct {
   /** Precio en la moneda principal (USD). */
   price: number;
   compareAtPrice?: number;
+  /** ISO. Fecha límite opcional de la oferta vigente. */
+  offerEndsAt?: string;
   categoryId: string;
   /** null = sin control de stock (siempre disponible). */
   stock: number | null;
@@ -65,8 +67,6 @@ export interface AdminProduct {
   images: Img[];
   options: ProductOption[];
   specs: { label: string; value: string }[];
-  /** Ids de productos que se venden bien juntos (máx. 4). */
-  related?: string[];
   position: number;
   /** ISO. Lo pone el servidor; se usa para ignorar cambios viejos del tiempo real. */
   updatedAt: string;
@@ -83,7 +83,7 @@ export type ProductDraft = Omit<AdminProduct, 'id' | 'slug' | 'previousSlugs' | 
 
 /** Campos que se pueden cambiar en lote o en línea sin abrir el editor. */
 export type ProductPatch = Partial<
-  Pick<AdminProduct, 'price' | 'compareAtPrice' | 'stock' | 'active' | 'categoryId' | 'name' | 'badge' | 'leadTime'>
+  Pick<AdminProduct, 'price' | 'compareAtPrice' | 'offerEndsAt' | 'stock' | 'active' | 'categoryId' | 'name' | 'badge' | 'leadTime'>
 >;
 
 // ---------- Pedidos ----------

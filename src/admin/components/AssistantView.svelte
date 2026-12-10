@@ -5,8 +5,15 @@
   import type { AssistantConfig } from '../../types.ts';
   import { buildAssistantPrompt } from '../../lib/assistant.ts';
   import { toStorefrontProduct } from '../../lib/products-admin.ts';
-  import { categories, config, products, saveConfig } from '../state.ts';
+  import { categories, config, products, repo, saveConfig } from '../state.ts';
   import SaveBar from './SaveBar.svelte';
+  import ImageUploader from './ImageUploader.svelte';
+  import AdminAssistantChat from './AdminAssistantChat.svelte';
+  import Locked from './Locked.svelte';
+
+  let { lockedStoreAssistant = false }: { lockedStoreAssistant?: boolean } = $props();
+
+  let subtab = $state<'admin' | 'storefront'>('admin');
 
   const clone = <T,>(v: T): T => deepClone($state.snapshot(v)) as T;
   let draft = $state<AssistantConfig>(clone($config!.assistant));
@@ -46,58 +53,143 @@
   const addFaq = () => (draft.faqs = [...draft.faqs, { q: '', a: '' }]);
 </script>
 
-<div class="two-col">
-<div class="col">
-  <section class="card">
-    <div class="row between"><h2>Asistente virtual</h2>
-      <label class="switch"><input type="checkbox" bind:checked={draft.enabled} />{draft.enabled ? 'Activado' : 'Desactivado'}</label></div>
-    <p class="muted small">Responde las dudas de tus clientes sobre productos, precios y entregas. Siempre se presenta como asistente de IA.</p>
-    {#if draft.enabled}
-      {#if ai === 'ok'}
-        <p class="chip ok" role="status">IA conectada · aparece como burbuja en tu tienda al publicar</p>
-      {:else if ai === 'missing'}
-        <div class="card" role="alert" style="border-color:var(--a-warn,#c98a00)">
-          <b>Falta conectar la IA.</b>
-          <p class="small" style="margin:4px 0 0">La clave de Gemini es un secreto del servidor: no se escribe aquí. Configura la variable de entorno <code>GEMINI_API_KEY</code> en el servidor (o en el panel de secretos de tu hosting) y reinicia el servidor.</p>
-        </div>
+<div class="pill-tabs ai-mode-tabs" role="tablist" aria-label="Modo de asistente">
+  <button
+    type="button"
+    class="pill"
+    role="tab"
+    aria-selected={subtab === 'admin'}
+    aria-pressed={subtab === 'admin'}
+    onclick={() => (subtab = 'admin')}
+  >
+    Chat IA (Admin)
+  </button>
+  <button
+    type="button"
+    class="pill"
+    role="tab"
+    aria-selected={subtab === 'storefront'}
+    aria-pressed={subtab === 'storefront'}
+    onclick={() => (subtab = 'storefront')}
+  >
+    Asistente de tienda
+  </button>
+</div>
+
+{#if subtab === 'admin'}
+  <AdminAssistantChat />
+{:else if lockedStoreAssistant}
+  <Locked feature="Asistente para clientes" />
+  {#if $repo?.demo}
+    <div style="margin-top:12px">
+      <button
+        type="button"
+        class="btn ghost sm"
+        onclick={async () => {
+          await $repo?.demo?.setPlan('premium');
+          location.reload();
+        }}
+      >
+        Probar plan Premium en demo
+      </button>
+    </div>
+  {/if}
+{:else}
+  <div class="store-ai-grid">
+    <section class="card">
+      <div class="row between"><h2>Asistente virtual de tu tienda</h2>
+        <label class="switch"><input type="checkbox" bind:checked={draft.enabled} />{draft.enabled ? 'Activado' : 'Desactivado'}</label></div>
+      <p class="muted small">Responde las dudas de tus clientes sobre productos, precios y entregas. Siempre se presenta como asistente de IA.</p>
+      {#if draft.enabled}
+        {#if ai === 'ok'}
+          <p class="chip ok" role="status">IA conectada · aparece como burbuja en tu tienda al publicar</p>
+        {:else if ai === 'missing'}
+          <div class="card" role="alert" style="border-color:var(--a-warn,#c98a00)">
+            <b>Falta conectar la IA.</b>
+            <p class="small" style="margin:4px 0 0">La clave de Gemini es un secreto del servidor: no se escribe aquí. Configura la variable de entorno <code>GEMINI_API_KEY</code> en el servidor (o en el panel de secretos de tu hosting) y reinicia el servidor.</p>
+          </div>
+        {/if}
       {/if}
-    {/if}
 
-    <div class="cols2" style="margin-top:12px">
-      <div class="field"><label for="a-name">Nombre</label><input id="a-name" type="text" bind:value={draft.name} /></div>
-      <div class="field"><label for="a-tone">Tono</label>
-        <select id="a-tone" bind:value={draft.tone}><option value="cercano">Cercano</option><option value="formal">Formal</option><option value="divertido">Divertido</option></select></div>
-    </div>
-    <div class="field"><label for="a-wel">Mensaje de bienvenida</label><textarea id="a-wel" bind:value={draft.welcome} style="min-height:70px"></textarea></div>
-    <label class="switch"><input type="checkbox" bind:checked={draft.showBubble} />Mostrar la burbuja de chat en la tienda</label>
-  </section>
-</div>
-<div class="col">
-
-  <section class="card">
-    <h2>Lo que debe saber de tu negocio</h2>
-    <div class="field" style="margin-top:10px">
-      <label for="a-know">Información general</label>
-      <textarea id="a-know" bind:value={draft.knowledge} placeholder="Horarios, zonas de entrega, formas de pago, garantías…"></textarea>
-      <span class="hint">Ya conoce tus productos, precios, stock y categorías automáticamente.</span>
-    </div>
-    <h3 style="margin:8px 0">Preguntas frecuentes</h3>
-    {#each draft.faqs as faq, i}
-      <div class="card" style="margin-bottom:10px">
-        <div class="field"><label for={`fq-${i}`}>Pregunta</label><input id={`fq-${i}`} type="text" bind:value={faq.q} /></div>
-        <div class="field"><label for={`fa-${i}`}>Respuesta</label><textarea id={`fa-${i}`} bind:value={faq.a} style="min-height:60px"></textarea></div>
-        <button type="button" class="btn danger sm" onclick={() => (draft.faqs = draft.faqs.filter((_, k) => k !== i))}>Quitar</button>
+      <div class="cols2" style="margin-top:12px">
+        <div class="field"><label for="a-name">Nombre</label><input id="a-name" type="text" bind:value={draft.name} /></div>
+        <div class="field"><label for="a-tone">Tono base</label>
+          <select id="a-tone" bind:value={draft.tone}><option value="cercano">Cercano</option><option value="formal">Formal</option><option value="divertido">Divertido</option></select></div>
       </div>
-    {/each}
-    <button type="button" class="btn ghost sm" onclick={addFaq}>+ Añadir pregunta</button>
-  </section>
 
-  <section class="card">
-    <div class="row between"><h2>Instrucciones que recibirá la IA</h2><button type="button" class="btn ghost sm" aria-expanded={showPrompt} onclick={() => (showPrompt = !showPrompt)}>{showPrompt ? 'Ocultar' : 'Ver'}</button></div>
-    {#if showPrompt}<pre style="white-space:pre-wrap;font-size:.8rem;max-height:320px;overflow:auto;background:var(--a-bg);padding:12px;border-radius:8px;margin-top:10px" tabindex="0">{prompt}</pre>{/if}
-    <p class="small muted" style="margin-bottom:0">Se genera sola con tus productos y categorías, y se actualiza con cada cambio.</p>
-  </section>
-</div>
-</div>
+      <div class="field">
+        <label for="a-pers">Personalidad del asistente <span class="muted">(opcional)</span></label>
+        <textarea
+          id="a-pers"
+          maxlength={600}
+          bind:value={draft.personality}
+          placeholder="Ej: Eres Sofía, amable y experta en regalos minimalistas. Das ideas concretas sin presionar."
+          style="min-height:72px"
+        ></textarea>
+        <span class="hint">Define su forma de expresarse, trato o rol sin cambiar los precios ni reglas de la tienda.</span>
+      </div>
 
-<SaveBar {dirty} {busy} onsave={save} ondiscard={reset} />
+      <div class="field">
+        <span class="label">Foto del asistente <span class="muted">(opcional)</span></span>
+        <ImageUploader
+          kind="brand"
+          max={1}
+          altBase={draft.name || 'Asistente'}
+          bind:images={() => (draft.avatar?.src ? [draft.avatar] : []), (v) => (draft.avatar = v[v.length - 1])}
+        />
+        <span class="hint">Si subes una foto, aparece en la burbuja y cabecera del chat de tu tienda.</span>
+      </div>
+
+      <div class="field"><label for="a-wel">Mensaje de bienvenida</label><textarea id="a-wel" bind:value={draft.welcome} style="min-height:70px"></textarea></div>
+      <label class="switch"><input type="checkbox" bind:checked={draft.showBubble} />Mostrar la burbuja de chat en la tienda</label>
+    </section>
+
+    <section class="card">
+      <h2>Lo que debe saber de tu negocio</h2>
+      <div class="field" style="margin-top:10px">
+        <label for="a-know">Información general</label>
+        <textarea id="a-know" bind:value={draft.knowledge} placeholder="Horarios, zonas de entrega, formas de pago, garantías…"></textarea>
+        <span class="hint">Ya conoce tus productos, precios, stock y categorías automáticamente.</span>
+      </div>
+      <h3 style="margin:8px 0">Preguntas frecuentes</h3>
+      {#each draft.faqs as faq, i}
+        <div class="card" style="margin-bottom:10px">
+          <div class="field"><label for={`fq-${i}`}>Pregunta</label><input id={`fq-${i}`} type="text" bind:value={faq.q} /></div>
+          <div class="field"><label for={`fa-${i}`}>Respuesta</label><textarea id={`fa-${i}`} bind:value={faq.a} style="min-height:60px"></textarea></div>
+          <button type="button" class="btn danger sm" onclick={() => (draft.faqs = draft.faqs.filter((_, k) => k !== i))}>Quitar</button>
+        </div>
+      {/each}
+      <button type="button" class="btn ghost sm" onclick={addFaq}>+ Añadir pregunta</button>
+    </section>
+
+    <section class="card store-ai-wide">
+      <div class="row between"><h2>Instrucciones que recibirá la IA</h2><button type="button" class="btn ghost sm" aria-expanded={showPrompt} onclick={() => (showPrompt = !showPrompt)}>{showPrompt ? 'Ocultar' : 'Ver'}</button></div>
+      {#if showPrompt}<pre style="white-space:pre-wrap;font-size:.8rem;max-height:320px;overflow:auto;background:var(--a-bg);padding:12px;border-radius:8px;margin-top:10px" tabindex="0">{prompt}</pre>{/if}
+      <p class="small muted" style="margin-bottom:0">Se genera sola con tus productos y categorías, y se actualiza con cada cambio.</p>
+    </section>
+  </div>
+
+  <SaveBar {dirty} {busy} onsave={save} ondiscard={reset} />
+{/if}
+
+<style>
+  .ai-mode-tabs {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    margin-bottom: 8px;
+    padding-bottom: 0;
+  }
+  .store-ai-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+    gap: 12px;
+    align-items: start;
+  }
+  .store-ai-grid > .card {
+    margin-top: 0;
+  }
+  .store-ai-wide {
+    grid-column: 1 / -1;
+  }
+</style>
+

@@ -242,9 +242,12 @@ export function buildThemeVars(theme: ThemeConfig, platformFonts: PlatformFont[]
 
   const requestedHeaderBg = cleanHex(theme.headerBg);
   const headerBg = requestedHeaderBg ?? palette.bg;
-  const headerText = requestedHeaderBg ? readableOn(requestedHeaderBg) : palette.text;
-  const headerMuted = requestedHeaderBg ? mix(headerText, requestedHeaderBg, 0.28) : palette.muted;
-  const headerLine = requestedHeaderBg ? mix(requestedHeaderBg, headerText, 0.16) : palette.line;
+  const headerText = requestedHeaderBg
+    ? (contrastRatio(requestedHeaderBg, '#FFFFFF') >= contrastRatio(requestedHeaderBg, '#090A0D') ? '#FFFFFF' : '#090A0D')
+    : palette.text;
+  const headerMutedRaw = requestedHeaderBg ? ensureContrast(mix(headerText, requestedHeaderBg, 0.24), requestedHeaderBg, 4.5) : palette.muted;
+  const headerMuted = requestedHeaderBg && contrastRatio(headerMutedRaw, requestedHeaderBg) < 4.5 ? headerText : headerMutedRaw;
+  const headerLine = requestedHeaderBg ? mix(requestedHeaderBg, headerText, 0.18) : palette.line;
 
   const fonts = resolvePageFonts(theme, platformFonts);
 

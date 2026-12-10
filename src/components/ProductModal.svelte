@@ -1,101 +1,55 @@
 <script lang="ts">
-  import { inkFor } from '../lib/product-props.ts';
   import { onMount, tick } from 'svelte';
   import Dialog from './Dialog.svelte';
   import Icon from './Icon.svelte';
-  import { revealArrows } from '../lib/reveal-arrows.ts';
-  import type { MoneyConfig, Selections } from '../types.ts';
+  import type { MerchandisingConfig, MoneyConfig, Selections } from '../types.ts';
   import { addToCart, closePanel, modalProduct, openPanel, showToast, panel } from '../stores/index.ts';
   import { formatPrice, formatSecondary } from '../lib/format.ts';
   import { isOnSale } from '../lib/filters.ts';
-  import { discountPercent, previewSummary, uniqueGallery } from '../lib/product-presentation.ts';
-  import { clampSlideIndex, nearestSlideIndex } from '../lib/slider.ts';
+  import { discountPercent, previewSummary, resolveProductBadge, uniqueGallery } from '../lib/product-presentation.ts';
+  import { createCarouselController } from '../lib/slider.ts';
   import { makeUrls } from '../lib/urls.ts';
 
-  let { money, base }: { money: MoneyConfig; base: string } = $props();
+  let {
+    money,
+    base,
+    merchandising,
+  }: { money: MoneyConfig; base: string; merchandising?: MerchandisingConfig } = $props();
   const urls = $derived(makeUrls(base));
 
   let slide = $state(0);
   let selections: Selections = $state({});
   let track: HTMLDivElement | undefined = $state();
-  let lockedTarget: number | null = null;
-  let lockTimer: number | undefined;
 
   const product = $derived($modalProduct);
   const gallery = $derived(product ? uniqueGallery(product.gallery, product.image) : []);
   const onSale = $derived(product ? isOnSale(product) : false);
   const discount = $derived(product ? discountPercent(product) : null);
+  const autoBadge = $derived(product ? resolveProductBadge(product, { merchandising }) : null);
   const secondary = $derived(product ? formatSecondary(product.price, money) : null);
   const summary = $derived(product ? previewSummary(product.description, product.subtitle, 140) : '');
 
-  function slideOffsets(): number[] {
-    if (!track) return [];
-    return Array.from(track.querySelectorAll<HTMLElement>(':scope > .carousel-slide')).map((el) => el.offsetLeft);
-  }
+  const carousel = createCarouselController({
+    slideSelector: ':scope > .carousel-slide',
+    wrap: true,
+    getTotal: () => gallery.length,
+    getIndex: () => slide,
+    setIndex: (next) => {
+      slide = next;
+    },
+  });
+
+  $effect(() => carousel.attach(track));
 
   // Cada vez que se abre otro producto, reiniciamos galería y selección.
   $effect(() => {
     if ($panel === 'product' && product) {
-      slide = 0;
       selections = {};
-      lockedTarget = null;
-      window.clearTimeout(lockTimer);
-      void tick().then(() => {
-        if (track) track.scrollTo({ left: 0, behavior: 'auto' });
-      });
+      void tick().then(() => carousel.reset());
     }
   });
 
-  onMount(() => () => window.clearTimeout(lockTimer));
-
-  function onScroll() {
-    if (!track || track.clientWidth <= 0) return;
-    const offsets = slideOffsets();
-    if (!offsets.length) return;
-    if (lockedTarget !== null) {
-      const targetLeft = offsets[lockedTarget] ?? lockedTarget * track.clientWidth;
-      if (Math.abs(track.scrollLeft - targetLeft) <= 2) {
-        lockedTarget = null;
-        window.clearTimeout(lockTimer);
-      }
-      return;
-    }
-    const next = nearestSlideIndex(track.scrollLeft, offsets);
-    if (next !== slide && next >= 0 && next < gallery.length) slide = next;
-  }
-
-  function onScrollEnd() {
-    lockedTarget = null;
-    window.clearTimeout(lockTimer);
-    onScroll();
-  }
-
-  function goToSlide(index: number) {
-    const total = gallery.length;
-    if (total <= 1) return;
-    const target = clampSlideIndex(index, total, true);
-    slide = target;
-    if (!track || track.clientWidth <= 0) return;
-    const offsets = slideOffsets();
-    const left = offsets[target] ?? target * track.clientWidth;
-    lockedTarget = target;
-    window.clearTimeout(lockTimer);
-    lockTimer = window.setTimeout(() => {
-      lockedTarget = null;
-    }, 650);
-    track.scrollTo({ left, behavior: 'smooth' });
-  }
-
-  function onViewportKeyDown(event: KeyboardEvent) {
-    if (gallery.length <= 1) return;
-    if (event.key === 'ArrowRight') {
-      event.preventDefault();
-      goToSlide(slide + 1);
-    } else if (event.key === 'ArrowLeft') {
-      event.preventDefault();
-      goToSlide(slide - 1);
-    }
-  }
+  onMount(() => carousel.destroy);
 
   function choose(name: string, value: string) {
     // Pulsar la opción ya elegida la desmarca (las opciones son opcionales).
@@ -125,15 +79,14 @@
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div
           class="pm-viewport"
-          use:revealArrows
           role="group"
           aria-roledescription="carrusel"
           aria-label={`Fotos de ${product.name}`}
           tabindex={gallery.length > 1 ? 0 : undefined}
-          onkeydown={onViewportKeyDown}
+          onkeydown={carousel.onKeyDown}
         >
           {#if gallery.length > 0}
-            <div class="carousel-track" bind:this={track} onscroll={onScroll} onscrollend={onScrollEnd}>
+            <div class="carousel-track" bind:this={track} onscroll={carousel.onScroll} onscrollend={carousel.onScrollEnd}>
               {#each gallery as photo, i (`${i}:${photo.src}`)}
                 <div class="carousel-slide">
                   <img
@@ -153,12 +106,16 @@
             </div>
           {/if}
 
-          {#if !product.inStock}
-            <span class="chip chip--muted">Agotado</span>
-          {:else if discount}
-            <span class="chip chip--sale">-{discount}%</span>
-          {:else if product.badge}
-            <span class="chip">{product.badge}</span>
+          {#if autoBadge}
+            <span
+              class="chip"
+              class:chip--muted={autoBadge.kind === 'out'}
+              class:chip--sale={autoBadge.kind === 'sale'}
+              class:chip--new={autoBadge.kind === 'new'}
+              class:chip--popular={autoBadge.kind === 'popular'}
+            >
+              {autoBadge.label}
+            </span>
           {/if}
 
           {#if gallery.length > 1}
@@ -167,7 +124,7 @@
               type="button"
               class="nav-btn nav-btn--prev"
               aria-label="Foto anterior"
-              onclick={() => goToSlide(slide - 1)}
+              onclick={() => carousel.goTo(slide - 1)}
             >
               <Icon name="left" size={16} />
             </button>
@@ -175,7 +132,7 @@
               type="button"
               class="nav-btn nav-btn--next"
               aria-label="Foto siguiente"
-              onclick={() => goToSlide(slide + 1)}
+              onclick={() => carousel.goTo(slide + 1)}
             >
               <Icon name="right" size={16} />
             </button>
@@ -186,7 +143,7 @@
                   class="carousel-dot"
                   aria-label={`Foto ${i + 1} de ${gallery.length}`}
                   aria-current={i === slide ? 'true' : undefined}
-                  onclick={() => goToSlide(i)}
+                  onclick={() => carousel.goTo(i)}
                 ></button>
               {/each}
             </div>
@@ -201,7 +158,7 @@
                 class="thumb"
                 aria-label={`Ver foto ${i + 1} de ${gallery.length}`}
                 aria-current={i === slide ? 'true' : undefined}
-                onclick={() => goToSlide(i)}
+                onclick={() => carousel.goTo(i)}
               >
                 <img src={photo.thumb ?? photo.src} alt="" width="64" height="64" loading="lazy" decoding="async" />
               </button>
@@ -213,8 +170,8 @@
       <div class="pm-side">
         <div class="pm-info">
           <div class="pm-head">
-            {#if product.badge}
-              <p class="kicker pm-kicker">{product.badge}</p>
+            {#if autoBadge && autoBadge.kind !== 'out'}
+              <p class="kicker pm-kicker">{autoBadge.label}</p>
             {/if}
             <h2 class="pm-title">{product.name}</h2>
             <p class="card-price pm-price">
@@ -222,6 +179,7 @@
               {#if onSale && product.compareAtPrice}
                 <s class="price-old"><span class="sr-only">Antes </span>{formatPrice(product.compareAtPrice, money)}</s>
               {/if}
+              {#if discount}<span class="price-pct">-{discount}%</span>{/if}
               {#if secondary}<span class="price-alt">{secondary}</span>{/if}
             </p>
           </div>
@@ -244,10 +202,10 @@
                         aria-pressed={selections[option.name] === value.label}
                         aria-label={value.hex ? `${option.name} ${value.label}` : undefined}
                         title={value.label}
-                        style={value.hex ? `--swatch:${value.hex};--ink:${inkFor(value.hex)}` : undefined}
+                        style={value.hex ? `--swatch:${value.hex}` : undefined}
                         onclick={() => choose(option.name, value.label)}
                       >
-                        {#if !value.hex}{value.label}{:else if selections[option.name] === value.label}<Icon name="check" size={16} />{/if}
+                        {#if !value.hex}{value.label}{/if}
                       </button>
                     {/each}
                   </div>

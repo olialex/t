@@ -66,11 +66,21 @@ const hello = buildWhatsAppUrl(config.checkout.phone, `Hola, ${config.name}. Qui
     <main id="contenido">
       <slot />
     </main>
-    <Footer config={config} whatsappUrl={hello} icons={store.icons} />
+    <Footer config={config} whatsappUrl={hello} />
 
-    <MobileNav client:idle storeName={config.name} nav={config.nav} path={Astro.url.pathname} whatsappUrl={hello} base={urls.base} />
+    <MobileNav
+      client:idle
+      storeName={config.name}
+      products={store.products}
+      categories={store.categories}
+      money={config.money}
+      searchPlaceholder={config.catalog.searchPlaceholder}
+      path={Astro.url.pathname}
+      base={urls.base}
+      merchandising={config.merchandising}
+    />
     <CartDrawer client:idle storeName={config.name} storeSlug={config.slug} money={config.money} checkout={config.checkout} />
-    <ProductModal client:idle money={config.money} base={urls.base} />
+    <ProductModal client:idle money={config.money} base={urls.base} merchandising={config.merchandising} />
     <Toast client:idle />
     {
       !preview && config.assistant.enabled && config.assistant.showBubble && (
@@ -79,6 +89,7 @@ const hello = buildWhatsAppUrl(config.checkout.phone, `Hola, ${config.name}. Qui
           store={config.slug}
           name={config.assistant.name}
           welcome={config.assistant.welcome}
+          avatar={config.assistant.avatar}
           faqs={config.assistant.faqs}
           whatsappUrl={hello}
           money={config.money}

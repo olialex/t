@@ -1,4 +1,5 @@
 import type { FontCategory, FontKind, PlatformFont, ThemeConfig } from '../types.ts';
+import { slugifyText, stripDiacritics } from './filters.ts';
 
 /**
  * FUENTES DE LA PLATAFORMA (TypeScript puro, con tests)
@@ -37,9 +38,7 @@ export function isValidFontFamily(family: unknown): family is string {
 
 export function cleanFontFamily(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
-  const cleaned = raw
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+  const cleaned = stripDiacritics(raw)
     .replace(/[^a-zA-Z0-9\s-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -48,14 +47,7 @@ export function cleanFontFamily(raw: unknown): string | null {
 }
 
 export function fontSlug(raw: string): string {
-  return String(raw)
-    .replace(/\.(woff2|woff|ttf|otf)$/i, '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60);
+  return slugifyText(String(raw).replace(/\.(woff2|woff|ttf|otf)$/i, ''), 60);
 }
 
 export function isValidFontId(id: unknown): id is string {

@@ -1,16 +1,11 @@
 import { deepClone } from './clone.ts';
 import type { AdminProduct, ChangeEvent, ProductDraft, ProductPatch } from '../admin/types.ts';
 import type { Product } from '../types.ts';
-import { normalizeText } from './filters.ts';
+import { isOfferExpired, isOnSale, matchesWords, queryWords, slugifyText } from './filters.ts';
 
 /** "Camiseta Básica Ñandú" -> "camiseta-basica-nandu" */
 export function slugify(text: string): string {
-  return (
-    normalizeText(text)
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 60) || 'producto'
-  );
+  return slugifyText(text, 60, 'producto');
 }
 
 /** Slug único dentro de la tienda: si "taza" existe, devuelve "taza-2", "taza-3"… */
@@ -106,7 +101,7 @@ export function validateProduct(draft: ProductDraft): { valid: boolean; errors: 
 export function emptyDraft(categoryId = ''): ProductDraft {
   return {
     name: '', subtitle: '', description: '', sku: '', price: 0, compareAtPrice: undefined,
-    categoryId, stock: null, active: true, badge: '', images: [], options: [], specs: [], related: [],
+    offerEndsAt: undefined, categoryId, stock: null, active: true, badge: '', images: [], options: [], specs: [],
   };
 }
 
@@ -117,8 +112,13 @@ export function draftFromProduct(p: AdminProduct): ProductDraft {
 }
 
 /** Producto del panel -> producto de la tienda pública. */
-export function toStorefrontProduct(p: AdminProduct): Product {
+export function toStorefrontProduct(p: AdminProduct, now: number = Date.now()): Product {
   const images = p.images.length ? p.images : [{ src: '', alt: p.name }];
+  const hasCmp = typeof p.compareAtPrice === 'number' && p.compareAtPrice > p.price;
+  const expired = hasCmp && isOfferExpired(p.offerEndsAt, now);
+  const effectivePrice = expired ? p.compareAtPrice! : p.price;
+  const effectiveCompare = hasCmp && !expired ? p.compareAtPrice : undefined;
+  const effectiveOfferEndsAt = effectiveCompare && p.offerEndsAt ? p.offerEndsAt : undefined;
   return {
     id: p.id,
     slug: p.slug,
@@ -128,16 +128,16 @@ export function toStorefrontProduct(p: AdminProduct): Product {
     name: p.name,
     subtitle: p.subtitle || undefined,
     description: p.description || undefined,
-    price: p.price,
-    compareAtPrice: p.compareAtPrice,
+    price: effectivePrice,
+    compareAtPrice: effectiveCompare,
+    offerEndsAt: effectiveOfferEndsAt,
     image: { src: images[0]!.thumb || images[0]!.src, alt: images[0]!.alt },
     gallery: images.map(({ src, alt }) => ({ src, alt })),
     categoryId: p.categoryId,
-    badge: p.badge || undefined,
     inStock: p.stock === null || p.stock > 0,
+    stock: p.stock,
     options: p.options.length ? p.options : undefined,
     specs: p.specs.length ? p.specs : undefined,
-    related: p.related?.length ? p.related : undefined,
   };
 }
 
@@ -148,10 +148,55 @@ export function adjustStock(current: number | null, delta: number): number {
   return Math.max(0, Math.min(999999, (current ?? 0) + delta));
 }
 
+export { isOnSale as isOnOffer } from './filters.ts';
+
+export function offerPercentOf(
+  product: Pick<AdminProduct, 'price' | 'compareAtPrice' | 'offerEndsAt'>,
+  now: number = Date.now(),
+): number | null {
+  if (!isOnSale(product, now) || !product.compareAtPrice || product.compareAtPrice <= 0) return null;
+  const pct = Math.round((1 - product.price / product.compareAtPrice) * 100);
+  return pct >= 1 ? pct : null;
+}
+
+/** Convierte una fecha `YYYY-MM-DD` (fin del día local 23:59:59) o ISO en ISO UTC; vacío -> undefined. */
+export function normalizeOfferEndInput(raw: string | undefined | null): string | undefined {
+  const clean = (raw ?? '').trim();
+  if (!clean) return undefined;
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
+  if (dateOnly) {
+    const d = new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]), 23, 59, 59, 999);
+    return Number.isFinite(d.getTime()) ? d.toISOString() : undefined;
+  }
+  const t = Date.parse(clean);
+  return Number.isFinite(t) ? new Date(t).toISOString() : undefined;
+}
+
+/** ISO -> `YYYY-MM-DD` en hora local para `<input type="date">`. */
+export function toOfferDateInputValue(iso: string | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function formatOfferEndsShort(iso: string | undefined, locale = 'es'): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return '';
+  return `Hasta ${new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(d)}`;
+}
+
 export type BulkAction =
   | { kind: 'activate'; value: boolean }
   | { kind: 'category'; categoryId: string }
   | { kind: 'price-percent'; percent: number }
+  | { kind: 'offer-apply'; discountPercent: number; offerEndsAt?: string }
+  | { kind: 'offer-deadline'; offerEndsAt?: string }
+  | { kind: 'offer-clear' }
   | { kind: 'stock-set'; stock: number | null }
   | { kind: 'stock-add'; amount: number };
 
@@ -168,8 +213,34 @@ export function bulkPatchFor(product: AdminProduct, action: BulkAction): Product
       // Si el precio nuevo alcanza o supera al "antes", la oferta deja de tener sentido.
       if (product.compareAtPrice !== undefined && product.compareAtPrice <= patch.price!) {
         patch.compareAtPrice = undefined;
+        patch.offerEndsAt = undefined;
       }
       return patch;
+    }
+    case 'offer-apply': {
+      const pct = Math.max(1, Math.min(90, Math.round(action.discountPercent * 100) / 100));
+      // Parte siempre del precio regular si el producto ya estaba rebajado (evita doble descuento).
+      const regular = product.compareAtPrice && product.compareAtPrice > product.price ? product.compareAtPrice : product.price;
+      if (!(regular > 0)) return {};
+      const nextPrice = Math.max(0.01, round2(regular * (1 - pct / 100)));
+      if (!(nextPrice < regular)) return {};
+      return {
+        price: nextPrice,
+        compareAtPrice: regular,
+        offerEndsAt: action.offerEndsAt || undefined,
+      };
+    }
+    case 'offer-deadline': {
+      if (!(product.compareAtPrice && product.compareAtPrice > product.price)) return {};
+      return { offerEndsAt: action.offerEndsAt || undefined };
+    }
+    case 'offer-clear': {
+      const restored = product.compareAtPrice && product.compareAtPrice > product.price ? product.compareAtPrice : product.price;
+      return {
+        price: restored,
+        compareAtPrice: undefined,
+        offerEndsAt: undefined,
+      };
     }
     case 'stock-set':
       return { stock: action.stock };
@@ -180,7 +251,7 @@ export function bulkPatchFor(product: AdminProduct, action: BulkAction): Product
 
 // ---------- Listado: búsqueda, filtros y orden ----------
 
-export type StockFilter = 'all' | 'low' | 'out' | 'inactive';
+export type StockFilter = 'all' | 'offers' | 'low' | 'out' | 'inactive';
 export type ProductSort = 'position' | 'name' | 'price-asc' | 'price-desc' | 'stock-asc' | 'updated';
 
 export interface ProductListQuery {
@@ -195,16 +266,15 @@ export const LOW_STOCK_LIMIT = 5;
 export const isOut = (p: AdminProduct) => p.stock !== null && p.stock <= 0;
 export const isLow = (p: AdminProduct) => p.stock !== null && p.stock > 0 && p.stock <= LOW_STOCK_LIMIT;
 
-export function queryProducts(products: AdminProduct[], q: ProductListQuery): AdminProduct[] {
-  const words = normalizeText(q.query).split(/\s+/).filter(Boolean);
+export function queryProducts(products: AdminProduct[], q: ProductListQuery, now: number = Date.now()): AdminProduct[] {
+  const words = queryWords(q.query);
   const list = products.filter((p) => {
     if (q.categoryIds && !q.categoryIds.has(p.categoryId)) return false;
+    if (q.filter === 'offers' && !isOnSale(p, now)) return false;
     if (q.filter === 'low' && !isLow(p)) return false;
     if (q.filter === 'out' && !isOut(p)) return false;
     if (q.filter === 'inactive' && p.active) return false;
-    if (words.length === 0) return true;
-    const hay = normalizeText([p.name, p.sku, p.subtitle, p.badge].filter(Boolean).join(' '));
-    return words.every((w) => hay.includes(w));
+    return matchesWords(words, [p.name, p.sku, p.subtitle]);
   });
   const sorted = [...list];
   const by: Record<ProductSort, (a: AdminProduct, b: AdminProduct) => number> = {

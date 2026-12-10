@@ -1,10 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
-  import { revealArrows } from '../lib/reveal-arrows.ts';
   import type { Category, CategoryVisual, Product } from '../types.ts';
   import { libSvg } from '../lib/svg.ts';
-  import { buildCategoryTree, isOnSale } from '../lib/filters.ts';
+  import { buildCategoryTree } from '../lib/filters.ts';
   import { filters } from '../stores/index.ts';
   import { makeUrls } from '../lib/urls.ts';
 
@@ -34,7 +33,6 @@
 
   // Solo categorías PADRE: así la fila no se satura aunque haya muchas hijas.
   const parents = $derived(buildCategoryTree(categories, products));
-  const hasOffers = $derived(products.some(isOnSale));
 
   let active = $state(initial);
   let track: HTMLUListElement | undefined = $state();
@@ -52,17 +50,14 @@
     return svg ? { icon: 'grid', svg } : { icon: chosen && !chosen.startsWith('lib:') ? chosen : 'grid' };
   }
 
-  const items: RailItem[] = $derived([
-    ...(hasOffers ? [{ id: 'offers', name: 'Ofertas', icon: 'tag' }] : []),
-    { id: 'all', name: 'Todos', icon: 'grid' },
-    ...parents.map((p) => ({ id: p.id, slug: p.slug, name: p.name, ...visualOf(p) })),
-  ]);
+  const items: RailItem[] = $derived(
+    parents.map((p) => ({ id: p.id, slug: p.slug, name: p.name, ...visualOf(p) })),
+  );
 
   const showMore = $derived(items.length >= 5);
 
   function railHref(item: { id: string; slug?: string }): string {
     if (item.id === 'all') return urls.catalog();
-    if (item.id === 'offers') return urls.catalog({ categoria: 'offers' });
     return urls.category(item.slug ?? item.id);
   }
 
@@ -99,13 +94,12 @@
   });
 </script>
 
-<nav class="rail-wrap" aria-label="Categorías" use:revealArrows>
+<nav class="rail-wrap" aria-label="Categorías">
   <ul class="rail-list" bind:this={track} onscroll={syncArrows}>
     {#each items as item (item.id)}
       <li class="rail-li">
         <a
           class="rail-item"
-          class:is-sale={item.id === 'offers'}
           href={railHref(item)}
           aria-current={active === item.id ? 'true' : undefined}
         >

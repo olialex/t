@@ -115,7 +115,9 @@ test('la vista previa avisa a la franja de categorías con un evento', () => {
   assert.deepEqual(win.__listoCategoryVisuals, events[0].detail);
 });
 
-import { discountPercent, parseDescriptionSections, previewSummary, uniqueGallery } from '../src/lib/product-presentation.ts';
+import {
+  discountPercent, isNewProduct, parseDescriptionSections, previewSummary, resolveProductBadge, uniqueGallery,
+} from '../src/lib/product-presentation.ts';
 
 test('product-presentation: uniqueGallery filtra vacíos y duplicados sin perder alt/thumb', () => {
   const out = uniqueGallery(
@@ -146,3 +148,59 @@ test('product-presentation: discountPercent, previewSummary y parseDescriptionSe
   assert.deepEqual(parsed.paragraphs, ['Fórmula suave diaria.', 'Modo de uso diario.']);
   assert.deepEqual(parsed.highlights, ['Sin fragancia', 'Apta para piel sensible', 'Hidratación 48h']);
 });
+
+test('product-presentation: resolveProductBadge calcula etiquetas por algoritmo incluyendo Nuevo configurable', () => {
+  const now = Date.parse('2026-12-10T12:00:00Z');
+  const recentIso = '2026-12-01T12:00:00Z';
+  const fifteenDaysIso = '2026-11-25T12:00:00Z';
+  const oldIso = '2026-08-01T12:00:00Z';
+
+  // 1. Agotado gana sobre oferta, nuevo y más vendido
+  assert.deepEqual(
+    resolveProductBadge({ inStock: false, price: 10, compareAtPrice: 20, soldCount: 50, createdAt: recentIso }, now),
+    { kind: 'out', label: 'Agotado' },
+  );
+  // 2. Oferta activa gana sobre nuevo y más vendido (y discountPercent conserva el -25%)
+  assert.deepEqual(
+    resolveProductBadge({ inStock: true, price: 15, compareAtPrice: 20, offerEndsAt: '2026-12-20T23:59:59Z', soldCount: 50, createdAt: recentIso }, now),
+    { kind: 'sale', label: 'Oferta' },
+  );
+  assert.equal(discountPercent({ price: 15, compareAtPrice: 20, offerEndsAt: '2026-12-20T23:59:59Z' }, now), 25);
+  // Oferta expirada ya no marca oferta y cae a Nuevo o Más vendido según corresponda
+  assert.deepEqual(
+    resolveProductBadge({ inStock: true, price: 15, compareAtPrice: 20, offerEndsAt: '2026-12-05T00:00:00Z', soldCount: 40, createdAt: oldIso }, now),
+    { kind: 'popular', label: 'Más vendido' },
+  );
+  assert.equal(
+    resolveProductBadge({ inStock: true, price: 15, compareAtPrice: 20, offerEndsAt: '2026-12-05T00:00:00Z', soldCount: 2, createdAt: oldIso }, now),
+    null,
+  );
+  // 3. Producto reciente recibe «Nuevo» dentro de los días configurados y caduca después
+  assert.equal(isNewProduct({ createdAt: recentIso }, now), true);
+  assert.equal(isNewProduct({ createdAt: oldIso }, now), false);
+  assert.deepEqual(
+    resolveProductBadge({ inStock: true, price: 20, soldCount: 2, createdAt: recentIso }, now),
+    { kind: 'new', label: 'Nuevo' },
+  );
+  // Con límite personalizado de 10 días, un producto de hace 15 días ya deja de ser "Nuevo"
+  assert.equal(
+    resolveProductBadge({ inStock: true, price: 20, soldCount: 2, createdAt: fifteenDaysIso }, { now, merchandising: { newDays: 10 } }),
+    null,
+  );
+  // Desactivar showNewBadge oculta "Nuevo" y permite caer a "Más vendido"
+  assert.deepEqual(
+    resolveProductBadge({ inStock: true, price: 20, soldCount: 40, createdAt: recentIso }, { now, merchandising: { showNewBadge: false } }),
+    { kind: 'popular', label: 'Más vendido' },
+  );
+  // 4. Más vendido en productos no recientes
+  assert.deepEqual(
+    resolveProductBadge({ inStock: true, price: 20, soldCount: 40, createdAt: oldIso }, now),
+    { kind: 'popular', label: 'Más vendido' },
+  );
+  // 5. Sin condición especial -> null
+  assert.equal(
+    resolveProductBadge({ inStock: true, price: 20, soldCount: 3, createdAt: oldIso }, now),
+    null,
+  );
+});
+

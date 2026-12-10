@@ -256,7 +256,7 @@ test('db: características — se conservan los campos de texto libre y las clav
   const row = { id: 'p1', name: 'X', slug: 'x', price_usd: 5, attributes: { fields, extra: 1 }, product_images: [] };
   const p = productFromRow(row, URL);
   assert.deepEqual(p.options.map((o) => [o.name, o.kind ?? 'select', o.required ?? false]), [['Talla', 'select', true], ['Color', 'radio', false]]);
-  assert.equal(p.options[1]!.values[0]!.hex, '#FF0000');
+  assert.equal(p.options[1]!.values[0]!.hex, '#ff0000');
   assert.equal(p.foreign!.fields.length, 1);
   const back = attributesFrom(p) as { fields: any[]; extra: number };
   assert.equal(back.extra, 1);
@@ -268,7 +268,7 @@ test('db: características — se conservan los campos de texto libre y las clav
 test('db: producto -> fila -> producto conserva todo', () => {
   const src: AdminProduct = {
     id: 'a1', name: 'Camiseta', slug: 'camiseta', previousSlugs: ['camisa'], subtitle: 'Suave', description: 'Texto', sku: 'C-1', badge: 'Nuevo',
-    price: 8, compareAtPrice: 10, categoryId: 'cat1', stock: 4, active: false, position: 3, updatedAt: '2026-11-30T00:00:00Z', createdAt: '2026-11-01T00:00:00Z',
+    price: 8, compareAtPrice: 10, offerEndsAt: '2099-12-31T23:59:59.000Z', categoryId: 'cat1', stock: 4, active: false, position: 3, updatedAt: '2026-11-30T00:00:00Z', createdAt: '2026-11-01T00:00:00Z',
     images: [{ src: storageUrl(URL, 'product-images', 't/1/a.webp'), alt: 'Camiseta', thumb: storageUrl(URL, 'product-images', 't/1/a-thumb.webp') }, { src: 'https://x.com/b.jpg', alt: '' }],
     options: [{ name: 'Talla', values: [{ label: 'S' }, { label: 'M' }] }], specs: [{ label: 'Tela', value: 'Algodón' }],
     seo: { title: 'T' },
@@ -277,6 +277,7 @@ test('db: producto -> fila -> producto conserva todo', () => {
   assert.equal(row.price_usd, 8);
   assert.equal(row.regular_price_usd, 10);
   assert.equal(row.offer_percent, 20);
+  assert.equal(row.offer_ends_at, '2099-12-31T23:59:59.000Z');
   assert.equal(row.is_active, false);
   assert.deepEqual(row.images.map((i: any) => [i.full, i.thumb]), [['t/1/a.webp', 't/1/a-thumb.webp'], ['https://x.com/b.jpg', '']]);
   const dbRow = {

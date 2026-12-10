@@ -1,20 +1,32 @@
 import type { LibraryIcon } from '../lib/svg.ts';
 import type { TeamMember } from '../lib/server/team-api.ts';
-import type { ExtractedProduct, PhotoInput } from '../lib/ai/product-photo.ts';
+import type { CurrentProductContext, ExtractedProduct, PhotoInput } from '../lib/ai/product-photo.ts';
+import type { AdminAttachmentInput, AdminReport, RawAdminOperation, ResolvedAdminChange } from '../lib/ai/admin-assistant.ts';
+import type { ChatTurn } from '../lib/ai/gemini.ts';
 
 export interface TeamCredentials { email: string; password: string }
 
 export interface PhotoAssistInput {
   photos: PhotoInput[];
   hint: string;
-  cleanBackground: boolean;
+  overwrite?: boolean;
   categories: { id: string; name: string }[];
+  current?: CurrentProductContext;
 }
 export interface PhotoAssistResult {
   product: ExtractedProduct;
-  image: PhotoInput | null;
   warnings: string[];
-  left: { scans: number; images: number };
+  left: { scans: number };
+}
+export interface AdminAiChatInput {
+  messages: ChatTurn[];
+  attachment?: AdminAttachmentInput | null;
+}
+export interface AdminAiChatResult {
+  text: string;
+  report?: AdminReport;
+  operations: RawAdminOperation[];
+  changes: ResolvedAdminChange[];
 }
 import type {
   AdminProduct, ChangeEvent, Connection, Order, OrderStatus, ProductDraft, ProductPatch,
@@ -54,8 +66,10 @@ export interface AdminRepo {
   saveCollection(c: { id?: string; title: string; productIds: string[] }): Promise<Collection>;
   deleteCollection(id: string): Promise<void>;
 
-  /** IA: lee las fotos (producto/etiqueta) y devuelve datos para el editor y, si el plan lo permite, la foto en fondo blanco. */
+  /** IA: analiza las fotos y/o los datos cargados del producto para completar la ficha en el editor. */
   aiProductFromPhotos(input: PhotoAssistInput): Promise<PhotoAssistResult>;
+  /** Copiloto IA privado del administrador (reportes, PDF/CSV y cambios propuestos con confirmación). */
+  aiAdminChat(input: AdminAiChatInput): Promise<AdminAiChatResult>;
 
   // Equipo (solo el dueño). Las contraseñas temporales se muestran una sola vez.
   teamList(): Promise<TeamMember[]>;

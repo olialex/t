@@ -4,17 +4,31 @@
    * Cambia el borrador de Apariencia: la vista previa lo muestra al instante y se publica con «Publicar».
    * Solo existen aquí las secciones que están visibles: lo oculto no ocupa lugar en el editor.
    */
-  import type { Cta, SectionKey, StoreConfig } from '../../types.ts';
+  import type { Cta, HeroSlide, SectionKey, StoreConfig } from '../../types.ts';
   import Icon from '../../components/Icon.svelte';
   import ImageUploader from './ImageUploader.svelte';
   import IconPicker from './IconPicker.svelte';
-  import SocialsEditor from './SocialsEditor.svelte';
   import CtaEditor from './CtaEditor.svelte';
   import { categories, collections, iconLibrary } from '../state.ts';
-  import { NETWORKS } from '../../lib/socials.ts';
+  import { MAX_SOCIALS, NETWORKS, guessNetwork, normalizeSocialHref } from '../../lib/socials.ts';
+  import {
+    HERO_MAX_SLIDES,
+    HERO_SLIDE_STYLES,
+    HERO_SLIDE_TONES,
+    resolveHeroSlides,
+    syncHeroRootFromSlides,
+  } from '../../lib/hero.ts';
+  import { cleanHex } from '../../lib/theme.ts';
+  import { buildInternalDestinations, isExternalHref, normalizeExternalHref } from '../../lib/urls.ts';
+  import { normalizeMerchandising } from '../../lib/merchandising.ts';
 
-  let { draft = $bindable(), section, label, premium, onback }: {
-    draft: StoreConfig; section: SectionKey; label: string; premium: boolean; onback: () => void;
+  let { draft = $bindable(), section, label, premium, onback, onheroslide }: {
+    draft: StoreConfig;
+    section: SectionKey;
+    label: string;
+    premium: boolean;
+    onback: () => void;
+    onheroslide?: (index: number) => void;
   } = $props();
 
   // ¿Esta sección necesita el plan premium para editarse? (portada, banner y Novedades/Ofertas son del básico)
@@ -28,6 +42,71 @@
   const MAX_ITEMS = 6;
   const NETWORK_ICONS: [string, string][] = NETWORKS.map((n) => [n.key, n.label]);
 
+  // ---- Hero slider (hasta 5 slides personalizables estilo eBay) ----
+  const heroSlides = $derived(resolveHeroSlides(draft.hero));
+  let heroSlideIdx = $state(0);
+  const safeHeroIdx = $derived(Math.max(0, Math.min(heroSlides.length - 1, heroSlideIdx)));
+  const activeSlide = $derived(heroSlides[safeHeroIdx]!);
+  const mobileHrefVal = $derived((activeSlide.mobileHref ?? '').trim());
+  const mobileIsExternal = $derived(isExternalHref(mobileHrefVal));
+  const internalDestinations = $derived(buildInternalDestinations($categories, $collections));
+  const internalGroups = ['Páginas', 'Secciones del inicio', 'Categorías', 'Colecciones'] as const;
+
+  let mobileCustomErr = $state('');
+
+  function commitSlides(next: HeroSlide[], nextIdx = safeHeroIdx) {
+    draft.hero = syncHeroRootFromSlides(draft.hero, next);
+    heroSlideIdx = Math.max(0, Math.min(Math.max(0, next.length - 1), nextIdx));
+  }
+
+  function selectHeroSlide(idx: number) {
+    mobileCustomErr = '';
+    heroSlideIdx = Math.max(0, Math.min(heroSlides.length - 1, idx));
+    onheroslide?.(heroSlideIdx);
+  }
+
+  function updateActiveSlide(patch: Partial<HeroSlide>) {
+    const next = heroSlides.map((s, i) => (i === safeHeroIdx ? { ...s, ...patch } : s));
+    commitSlides(next, safeHeroIdx);
+  }
+
+  function addHeroSlide() {
+    if (heroSlides.length >= HERO_MAX_SLIDES) return;
+    const baseSlide = activeSlide;
+    const n = heroSlides.length + 1;
+    const newSlide: HeroSlide = {
+      id: `slide-${Date.now().toString(36)}-${n}`,
+      style: n % 2 === 0 ? 'editorial' : 'split',
+      tone: 'auto',
+      badge: 'Destacado',
+      title: `Promoción *${n}* de tu tienda`,
+      subtitle: 'Personaliza el mensaje, imagen y destino de este slide.',
+      description: '',
+      image: baseSlide.image,
+      primaryCta: { label: 'Ver catálogo', href: '/catalogo' },
+    };
+    const next = [...heroSlides, newSlide];
+    commitSlides(next, next.length - 1);
+    onheroslide?.(next.length - 1);
+  }
+
+  function removeHeroSlide(idx: number) {
+    if (heroSlides.length <= 1) return;
+    const next = heroSlides.filter((_, i) => i !== idx);
+    const target = Math.max(0, Math.min(next.length - 1, idx));
+    commitSlides(next, target);
+    onheroslide?.(target);
+  }
+
+  function moveHeroSlide(idx: number, delta: -1 | 1) {
+    const target = idx + delta;
+    if (target < 0 || target >= heroSlides.length) return;
+    const next = [...heroSlides];
+    [next[idx], next[target]] = [next[target]!, next[idx]!];
+    commitSlides(next, target);
+    onheroslide?.(target);
+  }
+
   // ---- Categorías: foto propia o icono de la biblioteca (por categoría) ----
   const parents = $derived($categories.filter((c) => !c.parentId));
   function visual(id: string) { return draft.categoryVisuals?.[id] ?? {}; }
@@ -40,8 +119,20 @@
     draft.categoryVisuals = next;
   }
 
-  // ---- Redes sociales de «Sobre nosotros» (también salen en el pie de página, salvo que allí se elijan otras) ----
+  // ---- Redes sociales de «Sobre nosotros» ----
   const socials = $derived(draft.about.socials ?? []);
+  function addSocial() {
+    if (socials.length < MAX_SOCIALS) draft.about.socials = [...socials, { label: '', href: '', network: 'instagram' }];
+  }
+  function removeSocial(i: number) { draft.about.socials = socials.filter((_, k) => k !== i); }
+  function fixSocial(i: number) {
+    // Al salir del campo: se arregla el enlace (agrega https://) y, si era «web», se adivina la red.
+    const it = socials[i]; if (!it) return;
+    const href = normalizeSocialHref(it.href, it.network);
+    if (!href) return;
+    it.href = href.startsWith('mailto:') || href.startsWith('tel:') ? it.href : href;
+    if (!it.network || it.network === 'web') it.network = guessNetwork(href);
+  }
 
   // ---- Colecciones del inicio ----
   const MAX_HOME = 2; // Novedades y Ofertas son automáticas; caben hasta 2 colecciones más.
@@ -86,26 +177,264 @@
 
   <fieldset disabled={locked} aria-labelledby="ss-title" style="border:0;padding:0;margin:0;min-width:0">
     {#if section === 'hero'}
-      <div class="field"><label for="h-badge">Etiqueta <span class="muted">(opcional)</span></label><input id="h-badge" type="text" bind:value={draft.hero.badge} /></div>
-      <div class="field"><label for="h-title">Titular</label><input id="h-title" type="text" bind:value={draft.hero.title} />
-        <span class="hint">Rodea con *asteriscos* lo que quieras resaltar. Ej: Tu estilo, *listo* para llevar.</span></div>
-      <div class="field"><label for="h-sub">Descripción</label><textarea id="h-sub" bind:value={draft.hero.subtitle} style="min-height:70px"></textarea></div>
-      <div class="field"><span class="label">Imagen de portada</span>
-        <ImageUploader kind="brand" max={2} altBase={draft.name} bind:images={() => [draft.hero.image], (v) => { if (v.length) draft.hero.image = v[v.length - 1]!; }} />
+      <p class="small muted" style="margin:0 0 10px">
+        Configura hasta {HERO_MAX_SLIDES} slides con diseño propio en escritorio (texto a la izquierda e imagen a la derecha) y vista exclusiva 1:1 en móvil.
+      </p>
+
+      <div class="row between" style="gap:8px;margin-bottom:10px">
+        <div class="pill-tabs" role="tablist" aria-label="Slides de portada">
+          {#each heroSlides as slide, i (slide.id)}
+            <button
+              type="button"
+              class="pill"
+              role="tab"
+              aria-selected={safeHeroIdx === i}
+              aria-pressed={safeHeroIdx === i}
+              onclick={() => selectHeroSlide(i)}
+            >
+              Slide {i + 1}
+            </button>
+          {/each}
+        </div>
+        <button
+          type="button"
+          class="btn ghost sm"
+          disabled={heroSlides.length >= HERO_MAX_SLIDES}
+          onclick={addHeroSlide}
+        >
+          <Icon name="plus" size={16} />Añadir slide
+        </button>
       </div>
-      <CtaEditor
-        idPrefix="h-c1"
-        labelText="Texto del botón principal"
-        destinationLabel="Destino del botón"
-        cta={draft.hero.primaryCta}
-        defaultInternalHref="/catalogo"
-        onchange={(next) => (draft.hero.primaryCta = next)}
-      />
-      <div class="field"><label for="h-lay">Estilo de portada {#if !premium}<span class="chip accent">★ Premium</span>{/if}</label>
-        <select id="h-lay" bind:value={draft.hero.layout} disabled={!premium}>
-          <option value="image">Editorial inmersivo (imagen de fondo)</option>
-          <option value="split">Estudio asimétrico (texto e imagen)</option>
-        </select>
+
+      <div class="card" style="margin-bottom:12px">
+        <div class="row between" style="gap:8px;margin-bottom:12px">
+          <b>Slide {safeHeroIdx + 1} de {heroSlides.length}</b>
+          <span class="row" style="gap:4px">
+            <button
+              type="button"
+              class="btn ghost sm icon"
+              aria-label="Mover slide antes"
+              title="Mover antes"
+              disabled={safeHeroIdx === 0}
+              onclick={() => moveHeroSlide(safeHeroIdx, -1)}
+            >←</button>
+            <button
+              type="button"
+              class="btn ghost sm icon"
+              aria-label="Mover slide después"
+              title="Mover después"
+              disabled={safeHeroIdx >= heroSlides.length - 1}
+              onclick={() => moveHeroSlide(safeHeroIdx, 1)}
+            >→</button>
+            {#if heroSlides.length > 1}
+              <button
+                type="button"
+                class="btn ghost sm"
+                aria-label={`Quitar slide ${safeHeroIdx + 1}`}
+                onclick={() => removeHeroSlide(safeHeroIdx)}
+              >
+                <Icon name="trash" size={15} />Quitar
+              </button>
+            {/if}
+          </span>
+        </div>
+
+        <fieldset disabled={!premium} style="border:0;padding:0;margin:0 0 14px;min-width:0">
+          <div class="field">
+            <label for={`hs-style-${safeHeroIdx}`}>Estilo del slide {#if !premium}<span class="chip accent">★ Premium</span>{/if}</label>
+            <select
+              id={`hs-style-${safeHeroIdx}`}
+              value={activeSlide.style}
+              onchange={(e) => updateActiveSlide({ style: e.currentTarget.value === 'split' ? 'split' : 'editorial' })}
+            >
+              {#each HERO_SLIDE_STYLES as st (st.id)}
+                <option value={st.id}>{st.label}</option>
+              {/each}
+            </select>
+            <span class="hint">{HERO_SLIDE_STYLES.find((st) => st.id === activeSlide.style)?.hint}</span>
+          </div>
+
+          <div class="cols2">
+            <div class="field" style="margin-bottom:0">
+              <label for={`hs-tone-${safeHeroIdx}`}>Paleta del slide {#if !premium}<span class="chip accent">★ Premium</span>{/if}</label>
+              <select
+                id={`hs-tone-${safeHeroIdx}`}
+                value={activeSlide.tone ?? 'auto'}
+                onchange={(e) => updateActiveSlide({ tone: e.currentTarget.value as HeroSlide['tone'] })}
+              >
+                {#each HERO_SLIDE_TONES as t (t.id)}
+                  <option value={t.id}>{t.label}</option>
+                {/each}
+              </select>
+            </div>
+            <div class="field" style="margin-bottom:0">
+              <label for={`hs-bg-${safeHeroIdx}`}>Color de fondo propio</label>
+              <div class="row" style="gap:6px">
+                <input
+                  id={`hs-bg-${safeHeroIdx}`}
+                  type="color"
+                  value={cleanHex(activeSlide.bgColor) ?? '#2F6F5E'}
+                  oninput={(e) => updateActiveSlide({ bgColor: e.currentTarget.value.toUpperCase() })}
+                />
+                {#if cleanHex(activeSlide.bgColor)}
+                  <button type="button" class="btn ghost sm" onclick={() => updateActiveSlide({ bgColor: undefined })}>Auto</button>
+                {:else}
+                  <span class="hint">Auto</span>
+                {/if}
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="field">
+          <label for={`hs-badge-${safeHeroIdx}`}>Badge / etiqueta <span class="muted">(opcional)</span></label>
+          <input
+            id={`hs-badge-${safeHeroIdx}`}
+            type="text"
+            value={activeSlide.badge ?? ''}
+            placeholder="Ej: Nueva temporada"
+            oninput={(e) => updateActiveSlide({ badge: e.currentTarget.value })}
+          />
+        </div>
+
+        <div class="field">
+          <label for={`hs-title-${safeHeroIdx}`}>Titular</label>
+          <input
+            id={`hs-title-${safeHeroIdx}`}
+            type="text"
+            value={activeSlide.title}
+            oninput={(e) => updateActiveSlide({ title: e.currentTarget.value })}
+          />
+          <span class="hint">Rodea con *asteriscos* lo que quieras resaltar. Ej: Tu estilo, *listo* para llevar.</span>
+        </div>
+
+        <div class="field">
+          <label for={`hs-sub-${safeHeroIdx}`}>Subtítulo <span class="muted">(opcional)</span></label>
+          <input
+            id={`hs-sub-${safeHeroIdx}`}
+            type="text"
+            value={activeSlide.subtitle ?? ''}
+            placeholder="Frase de apoyo breve"
+            oninput={(e) => updateActiveSlide({ subtitle: e.currentTarget.value })}
+          />
+        </div>
+
+        <div class="field">
+          <label for={`hs-desc-${safeHeroIdx}`}>Descripción breve <span class="muted">(opcional)</span></label>
+          <textarea
+            id={`hs-desc-${safeHeroIdx}`}
+            style="min-height:66px"
+            placeholder="Detalle corto sobre esta promoción o colección (solo escritorio)"
+            value={activeSlide.description ?? ''}
+            oninput={(e) => updateActiveSlide({ description: e.currentTarget.value })}
+          ></textarea>
+        </div>
+
+        <div class="field">
+          <span class="label">Imagen de escritorio</span>
+          <ImageUploader
+            kind="brand"
+            max={2}
+            altBase={draft.name}
+            bind:images={() => (activeSlide.image?.src ? [activeSlide.image] : []), (v) => {
+              if (v.length) updateActiveSlide({ image: v[v.length - 1]! });
+            }}
+          />
+        </div>
+
+        <div class="card" style="margin-bottom:12px;background:var(--a-bg)">
+          <CtaEditor
+            idPrefix={`h-s${safeHeroIdx}-c1`}
+            labelText="Botón principal"
+            destinationLabel="Destino del botón principal"
+            cta={activeSlide.primaryCta}
+            defaultInternalHref="/catalogo"
+            onchange={(next) => updateActiveSlide({ primaryCta: next })}
+          />
+        </div>
+
+        <div class="card" style="margin-bottom:12px;background:var(--a-bg)">
+          <CtaEditor
+            idPrefix={`h-s${safeHeroIdx}-c2`}
+            labelText="Botón secundario"
+            destinationLabel="Destino del botón secundario"
+            cta={activeSlide.secondaryCta}
+            defaultInternalHref="/colecciones"
+            placeholder="Ej: Explorar colecciones"
+            optional={true}
+            onchange={(next) => updateActiveSlide({ secondaryCta: next.label.trim() ? next : undefined })}
+          />
+        </div>
+
+        <div class="card" style="background:var(--a-bg);border-style:dashed">
+          <h3 style="margin:0 0 4px">Vista móvil (1:1 — solo imagen)</h3>
+          <p class="small muted" style="margin:0 0 10px">
+            En teléfonos este slide pasa a proporción cuadrada 1:1 sin textos ni botones encima: toda la imagen funciona como botón.
+          </p>
+          <div class="field">
+            <span class="label">Imagen exclusiva móvil 1:1 <span class="muted">(opcional, si falta usa la de escritorio)</span></span>
+            <ImageUploader
+              kind="brand"
+              max={1}
+              altBase={`${draft.name} móvil`}
+              bind:images={() => (activeSlide.mobileImage?.src ? [activeSlide.mobileImage] : []), (v) => {
+                updateActiveSlide({ mobileImage: v[v.length - 1] });
+              }}
+            />
+          </div>
+
+          <div class="field" style="margin-bottom:0">
+            <label for={`hs-mhref-${safeHeroIdx}`}>Destino al tocar la imagen en móvil</label>
+            <select
+              id={`hs-mhref-${safeHeroIdx}`}
+              value={mobileIsExternal ? '__external__' : mobileHrefVal}
+              onchange={(e) => {
+                mobileCustomErr = '';
+                const val = e.currentTarget.value;
+                if (val === '__external__') {
+                  updateActiveSlide({ mobileHref: isExternalHref(mobileHrefVal) ? mobileHrefVal : 'https://' });
+                } else {
+                  updateActiveSlide({ mobileHref: val || undefined });
+                }
+              }}
+            >
+              <option value="">Igual que el botón principal ({activeSlide.primaryCta.href || '/catalogo'})</option>
+              {#each internalGroups as group (group)}
+                {@const groupItems = internalDestinations.filter((d) => d.group === group)}
+                {#if groupItems.length}
+                  <optgroup label={group}>
+                    {#each groupItems as item (item.value)}
+                      <option value={item.value}>{item.label}</option>
+                    {/each}
+                  </optgroup>
+                {/if}
+              {/each}
+              <option value="__external__">Enlace externo personalizado (https://)</option>
+            </select>
+
+            {#if mobileIsExternal}
+              <input
+                type="url"
+                style="margin-top:6px"
+                placeholder="https://ejemplo.com/promo"
+                value={mobileHrefVal}
+                oninput={(e) => {
+                  mobileCustomErr = '';
+                  updateActiveSlide({ mobileHref: e.currentTarget.value });
+                }}
+                onblur={(e) => {
+                  const res = normalizeExternalHref(e.currentTarget.value);
+                  if (!res.ok) mobileCustomErr = res.error;
+                  else {
+                    mobileCustomErr = '';
+                    updateActiveSlide({ mobileHref: res.href });
+                  }
+                }}
+              />
+              {#if mobileCustomErr}<span class="err">{mobileCustomErr}</span>{/if}
+            {/if}
+          </div>
+        </div>
       </div>
 
     {:else if section === 'banner'}
@@ -138,8 +467,9 @@
       {/each}
 
     {:else if section === 'collections'}
+      {@const newsCutoff = normalizeMerchandising(draft.merchandising).newDays}
       <p class="small muted" style="margin:0 0 8px">Novedades y Ofertas se llenan solas. Si no quieres mostrarlas, apágalas: desaparecen del inicio, de la página de colecciones y del mapa del sitio.</p>
-      <label class="switch"><input type="checkbox" bind:checked={draft.home.news} disabled={false} />Novedades <span class="small muted">(lo que agregaste en los últimos 45 días)</span></label>
+      <label class="switch"><input type="checkbox" bind:checked={draft.home.news} disabled={false} />Novedades <span class="small muted">(lo que agregaste en los últimos {newsCutoff} {newsCutoff === 1 ? 'día' : 'días'})</span></label>
       <label class="switch"><input type="checkbox" bind:checked={draft.home.offers} disabled={false} />Ofertas <span class="small muted">(productos con precio rebajado)</span></label>
 
       <fieldset disabled={!premium} style="border:0;padding:0;margin:12px 0 0;min-width:0">
@@ -240,8 +570,19 @@
       </div>
 
       <h3 style="margin:14px 0 6px">Redes sociales</h3>
-      <p class="small muted" style="margin:0 0 8px">Aparecen en esta sección, en tu página «Nosotros» y en el pie de página. Añade las que quieras.</p>
-      <SocialsEditor socials={socials} idBase="about-so" onchange={(v) => (draft.about.socials = v)} />
+      <p class="small muted" style="margin:0 0 8px">Aparecen en esta sección y en tu página «Nosotros». Añade las que quieras.</p>
+      {#each socials as sc, i (i)}
+        <div class="card" style="margin-bottom:8px">
+          <div class="field"><span class="label">Icono</span>
+            <IconPicker idBase={`so-${i}`} label="Icono de la red" value={sc.network ?? 'web'} builtin={NETWORK_ICONS} library={$iconLibrary} onpick={(val) => (sc.network = val || 'web')} /></div>
+          <div class="cols2">
+            <div class="field"><label for={`so-l-${i}`}>Texto <span class="muted">(opcional)</span></label><input id={`so-l-${i}`} type="text" bind:value={sc.label} placeholder="Instagram" /></div>
+            <div class="field"><label for={`so-h-${i}`}>Enlace, correo o teléfono</label><input id={`so-h-${i}`} type="text" bind:value={sc.href} onblur={() => fixSocial(i)} placeholder="instagram.com/mi_tienda" /></div>
+          </div>
+          <button type="button" class="btn ghost sm" onclick={() => removeSocial(i)}><Icon name="trash" size={16} />Quitar</button>
+        </div>
+      {/each}
+      <button type="button" class="btn ghost sm" disabled={socials.length >= MAX_SOCIALS} onclick={addSocial}><Icon name="plus" size={16} />Añadir red social</button>
     {/if}
   </fieldset>
 

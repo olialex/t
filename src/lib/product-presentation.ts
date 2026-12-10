@@ -1,5 +1,22 @@
-import type { Img, Product } from '../types.ts';
+import type { Img, MerchandisingConfig, Product } from '../types.ts';
 import { isOnSale } from './filters.ts';
+import { soldCountOf } from './best-sellers.ts';
+import {
+  DEFAULT_BEST_SELLER_MIN_UNITS,
+  DEFAULT_NEW_PRODUCT_DAYS,
+  normalizeMerchandising,
+} from './merchandising.ts';
+
+const DAY_MS = 86_400_000;
+export const NEW_PRODUCT_DAYS = DEFAULT_NEW_PRODUCT_DAYS;
+export const BEST_SELLER_MIN_UNITS = DEFAULT_BEST_SELLER_MIN_UNITS;
+
+export type ProductBadgeKind = 'out' | 'sale' | 'new' | 'popular';
+
+export interface ProductBadge {
+  kind: ProductBadgeKind;
+  label: string;
+}
 
 export interface DescriptionContent {
   paragraphs: string[];
@@ -22,11 +39,67 @@ export function uniqueGallery(gallery: readonly Img[], fallback?: Img): Img[] {
   return out;
 }
 
-/** Porcentaje entero de ahorro cuando hay precio anterior mayor al actual. */
-export function discountPercent(product: Pick<Product, 'price' | 'compareAtPrice'>): number | null {
-  if (!isOnSale(product as Product) || !product.compareAtPrice || product.compareAtPrice <= 0) return null;
+/** Porcentaje entero de ahorro cuando hay oferta activa. */
+export function discountPercent(
+  product: Pick<Product, 'price' | 'compareAtPrice' | 'offerEndsAt'>,
+  now: number = Date.now(),
+): number | null {
+  if (!isOnSale(product, now) || !product.compareAtPrice || product.compareAtPrice <= 0) return null;
   const pct = Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100);
   return pct >= 2 ? pct : null;
+}
+
+/** Determina por fecha de creación si el producto es reciente. */
+export function isNewProduct(
+  product: Pick<Product, 'createdAt'>,
+  now: Date | number = Date.now(),
+  maxDays = NEW_PRODUCT_DAYS,
+): boolean {
+  if (!product.createdAt) return false;
+  const created = Date.parse(product.createdAt);
+  if (!Number.isFinite(created)) return false;
+  const t = typeof now === 'number' ? now : now.getTime();
+  return created >= t - maxDays * DAY_MS && created <= t + DAY_MS;
+}
+
+export interface BadgeResolveOptions {
+  now?: Date | number;
+  merchandising?: Partial<MerchandisingConfig> | null;
+  bestSellerMinUnits?: number;
+}
+
+/**
+ * Etiqueta automática basada en estado real y configuración general (sin editar producto por producto):
+ *   1. Agotado (`!inStock`)
+ *   2. Oferta activa (`-{pct}%` o `Oferta`, si `showOfferBadge` está activo)
+ *   3. Nuevo (`Nuevo` según `createdAt <= newDays` cuando `showNewBadge` está activo)
+ *   4. Alta demanda (`Más vendido` según `soldCount >= bestSellerMinUnits` cuando `showBestSellerBadge` está activo)
+ */
+export function resolveProductBadge(
+  product: Pick<Product, 'inStock' | 'price' | 'compareAtPrice' | 'offerEndsAt' | 'soldCount' | 'createdAt'>,
+  nowOrOpts: Date | number | BadgeResolveOptions = Date.now(),
+  bestSellerMinUnits?: number,
+): ProductBadge | null {
+  const opts: BadgeResolveOptions =
+    typeof nowOrOpts === 'object' && !(nowOrOpts instanceof Date)
+      ? nowOrOpts
+      : { now: nowOrOpts, bestSellerMinUnits };
+
+  const cfg = normalizeMerchandising(opts.merchandising);
+  const minUnits = opts.bestSellerMinUnits ?? cfg.bestSellerMinUnits;
+  const t = opts.now === undefined ? Date.now() : typeof opts.now === 'number' ? opts.now : opts.now.getTime();
+
+  if (!product.inStock) return { kind: 'out', label: 'Agotado' };
+  if (cfg.showOfferBadge && isOnSale(product, t)) {
+    return { kind: 'sale', label: 'Oferta' };
+  }
+  if (cfg.showNewBadge && isNewProduct(product, t, cfg.newDays)) {
+    return { kind: 'new', label: 'Nuevo' };
+  }
+  if (cfg.showBestSellerBadge && soldCountOf(product) >= minUnits) {
+    return { kind: 'popular', label: 'Más vendido' };
+  }
+  return null;
 }
 
 /**

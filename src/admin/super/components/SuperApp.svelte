@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { audit, boot, booting, loadAudit, loading, logout, notices, refresh, superSession, sync, tenants } from '../state.ts';
+  import { resolveEffectiveAdminTheme, toggleAdminTheme, type AdminThemeChoice } from '../../theme.ts';
+  import Icon from '../../../components/Icon.svelte';
   import SyncChip from '../../components/SyncChip.svelte';
   import SuperLogin from './SuperLogin.svelte';
   import TenantsView from './TenantsView.svelte';
@@ -9,7 +11,12 @@
   import FontsView from './FontsView.svelte';
 
   let tab = $state<'tiendas' | 'iconos' | 'fuentes' | 'auditoria'>('tiendas');
-  onMount(() => void boot());
+  let adminTheme = $state<AdminThemeChoice>('light');
+
+  onMount(() => {
+    adminTheme = resolveEffectiveAdminTheme();
+    void boot();
+  });
 
   function show(next: 'tiendas' | 'iconos' | 'fuentes' | 'auditoria') {
     tab = next;
@@ -33,6 +40,15 @@
       <h1>Superadmin</h1>
       <span class="spacer"></span>
       <SyncChip snap={$sync} />
+      <button
+        type="button"
+        class="btn ghost sm"
+        aria-pressed={adminTheme === 'dark'}
+        onclick={() => (adminTheme = toggleAdminTheme(adminTheme))}
+      >
+        <Icon name={adminTheme === 'dark' ? 'sun' : 'moon'} size={15} />
+        <span>{adminTheme === 'dark' ? 'Claro' : 'Oscuro'}</span>
+      </button>
       <button type="button" class="btn ghost sm" onclick={refresh} disabled={$loading}>{$loading ? 'Actualizando…' : 'Actualizar'}</button>
       <button type="button" class="btn ghost sm" onclick={logout}>Salir</button>
     </div>

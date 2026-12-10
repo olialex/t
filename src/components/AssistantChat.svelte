@@ -6,19 +6,27 @@
    *  - Botones de recorrido tipo embudo hacia colecciones, categorías, ofertas o catálogo filtrado.
    *  - En móvil se posa sobre la barra inferior y se adapta a visualViewport cuando aparece el teclado.
    */
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { get } from 'svelte/store';
   import Icon from './Icon.svelte';
-  import type { MoneyConfig, Product } from '../types.ts';
+  import type { Img, MoneyConfig, Product } from '../types.ts';
   import type { AssistantAction } from '../lib/ai/gemini.ts';
+  import {
+    clearChatCache,
+    readChatCache,
+    storefrontChatCacheKey,
+    writeChatCache,
+  } from '../lib/ai/chat-cache.ts';
   import { DEFAULT_FILTERS, isOnSale } from '../lib/filters.ts';
   import { formatPrice } from '../lib/format.ts';
+  import { safeCssBgUrl } from '../lib/urls.ts';
   import { addToCart, catalogReady, filters, openPanel, openProduct, showToast } from '../stores/index.ts';
 
   let {
     store,
     name,
     welcome,
+    avatar,
     faqs = [],
     whatsappUrl = '',
     money,
@@ -26,6 +34,7 @@
     store: string;
     name: string;
     welcome: string;
+    avatar?: Img;
     faqs?: { q: string; a: string }[];
     whatsappUrl?: string;
     money: MoneyConfig;
@@ -54,7 +63,31 @@
   let isCompact = $state(false);
 
   const MAX = 500;
+  const cacheKey = $derived(storefrontChatCacheKey(store));
+  const avatarSrc = $derived(avatar?.src ? safeCssBgUrl(avatar.src) : null);
   const suggestions = $derived(faqs.map((f) => f.q).filter(Boolean).slice(0, 3));
+
+  function persistMsgs() {
+    if (typeof localStorage === 'undefined') return;
+    writeChatCache(
+      localStorage,
+      cacheKey,
+      msgs.filter((m) => !m.error),
+    );
+  }
+
+  function clearHistory() {
+    if (busy) return;
+    msgs = [];
+    if (typeof localStorage !== 'undefined') clearChatCache(localStorage, cacheKey);
+    input?.focus();
+  }
+
+  onMount(() => {
+    if (typeof localStorage === 'undefined') return;
+    const cached = readChatCache<Msg>(localStorage, cacheKey);
+    if (cached.length) msgs = cached;
+  });
 
   function syncViewport() {
     if (typeof window === 'undefined') return;
@@ -173,6 +206,7 @@
     text = '';
     if (input) input.style.height = 'auto';
     msgs.push({ role: 'user', content });
+    persistMsgs();
     busy = true;
     void scroll();
     try {
@@ -197,6 +231,7 @@
           products: Array.isArray(data.products) ? data.products : undefined,
           actions: Array.isArray(data.actions) ? data.actions : undefined,
         });
+        persistMsgs();
       } else {
         msgs.push({ role: 'assistant', content: data.message || 'El asistente no pudo responder ahora.', error: true });
       }
@@ -227,7 +262,13 @@
   aria-label={open ? `Cerrar chat con ${name}` : `Abrir chat con ${name}`}
   onclick={() => toggle()}
 >
-  <Icon name={open ? 'close' : 'chat'} size={22} />
+  {#if open}
+    <Icon name="close" size={22} />
+  {:else if avatarSrc}
+    <img class="ai-launch-avatar" src={avatarSrc} alt="" width="28" height="28" />
+  {:else}
+    <Icon name="chat" size={22} />
+  {/if}
   <span class="ai-launch-text">{open ? 'Cerrar' : name}</span>
 </button>
 
@@ -247,7 +288,11 @@
     <header class="ai-head">
       <div class="ai-persona">
         <span class="ai-avatar" aria-hidden="true">
-          <Icon name="chat" size={19} />
+          {#if avatarSrc}
+            <img class="ai-avatar-img" src={avatarSrc} alt="" width="38" height="38" />
+          {:else}
+            <Icon name="chat" size={19} />
+          {/if}
         </span>
         <div class="ai-id">
           <strong class="ai-title">{name}</strong>
@@ -255,6 +300,18 @@
         </div>
       </div>
       <div class="ai-head-actions">
+        {#if msgs.length > 0}
+          <button
+            type="button"
+            class="ai-head-btn ai-clear-btn"
+            aria-label="Limpiar chat"
+            title="Limpiar chat"
+            disabled={busy}
+            onclick={clearHistory}
+          >
+            <Icon name="trash" size={18} />
+          </button>
+        {/if}
         {#if whatsappUrl}
           <a class="ai-head-btn" href={whatsappUrl} target="_blank" rel="noopener" aria-label="Escribir por WhatsApp" title="Escribir por WhatsApp">
             <Icon name="whatsapp" size={19} />
@@ -458,22 +515,26 @@
     outline-offset: 2px;
   }
 
+  .ai-launch[aria-expanded='true'] { display: none; }
+
   .ai-backdrop { display: none; }
 
   .ai-panel {
     position: fixed;
     z-index: 70;
-    right: 16px;
-    bottom: 76px;
-    width: min(410px, calc(100vw - 32px));
-    height: min(640px, calc(100dvh - 104px));
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(440px, 100vw);
+    height: 100dvh;
     display: flex;
     flex-direction: column;
     background: var(--bg);
     color: var(--text);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    box-shadow: 0 20px 56px rgb(0 0 0 / 0.18), 0 4px 12px rgb(0 0 0 / 0.06);
+    border: 0;
+    border-left: 1px solid var(--line);
+    border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+    box-shadow: -12px 0 36px rgb(0 0 0 / 0.14);
     overflow: hidden;
     overscroll-behavior: contain;
   }
@@ -502,8 +563,23 @@
     width: 38px;
     height: 38px;
     border-radius: 50%;
+    overflow: hidden;
     background: var(--accent-soft);
     color: var(--accent-ink);
+  }
+  .ai-avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .ai-launch-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    border: 1.5px solid rgb(255 255 255 / 0.65);
   }
   .ai-id { display: grid; min-width: 0; }
   .ai-title {
@@ -919,62 +995,44 @@
       bottom: calc(var(--bottom-nav-h) + 74px + env(safe-area-inset-bottom));
     }
     .ai-launch-text { display: none; }
-    .ai-launch[aria-expanded='true'] { display: none; }
 
     .ai-backdrop {
       display: block;
       position: fixed;
       inset: 0;
       z-index: 69;
-      background: rgb(0 0 0 / 0.34);
-      backdrop-filter: blur(2px);
+      background: rgb(0 0 0 / 0.42);
       overscroll-behavior: contain;
     }
 
-    /* Por encima de la barra inferior móvil (.bottom-nav es z-index: 45). */
+    /* Pantalla completa desde el top hasta abajo por encima de la barra móvil. */
     .ai-panel {
       left: 0;
       right: 0;
-      bottom: 0;
-      top: auto;
+      top: var(--vvt, 0px);
+      bottom: auto;
       width: 100%;
-      height: auto;
-      max-height: min(86dvh, calc(var(--vvh, 100dvh) - 16px));
+      height: var(--vvh, 100dvh);
+      max-height: var(--vvh, 100dvh);
       border: 0;
-      border-top: 1px solid var(--line);
-      border-radius: 22px 22px 0 0;
-      box-shadow: 0 -12px 40px rgb(0 0 0 / 0.2);
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .ai-head {
+      padding-top: calc(12px + env(safe-area-inset-top));
     }
     .ai-head-btn { width: 44px; height: 44px; }
     .ai-foot { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
     /* 16px evita que iOS Safari haga zoom automático al enfocar el campo. */
     .ai-form textarea { font-size: 1rem; }
 
-    .ai-panel.is-compact {
-      top: var(--vvt, 0px);
-      bottom: auto;
-      height: var(--vvh, 100dvh);
-      max-height: var(--vvh, 100dvh);
-      border-top: 0;
-      border-radius: 0;
-      box-shadow: none;
-    }
-    .ai-panel.is-compact .ai-head { padding: 8px 10px 8px 14px; }
+    .ai-panel.is-compact .ai-head { padding: calc(8px + env(safe-area-inset-top)) 10px 8px 14px; }
     .ai-panel.is-compact .ai-list { padding: 10px 12px; gap: 10px; }
     .ai-panel.is-compact .ai-foot { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
   }
 
   @media (max-width: 759px) and (max-height: 540px) {
-    .ai-panel {
-      top: var(--vvt, 0px);
-      bottom: auto;
-      height: var(--vvh, 100dvh);
-      max-height: var(--vvh, 100dvh);
-      border-top: 0;
-      border-radius: 0;
-      box-shadow: none;
-    }
-    .ai-head { padding: 8px 10px 8px 14px; }
+    .ai-head { padding: calc(8px + env(safe-area-inset-top)) 10px 8px 14px; }
     .ai-list { padding: 10px 12px; gap: 10px; }
     .ai-foot { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
     .ai-wa { display: none; }
@@ -984,6 +1042,9 @@
     .ai-panel { animation: ai-in 0.2s var(--ease); }
     .ai-backdrop { animation: ai-fade 0.2s var(--ease); }
   }
-  @keyframes ai-in { from { opacity: 0; transform: translateY(12px); } }
+  @keyframes ai-in { from { opacity: 0; transform: translateX(16px); } }
+  @media (max-width: 759px) {
+    @keyframes ai-in { from { opacity: 0; transform: translateY(14px); } }
+  }
   @keyframes ai-fade { from { opacity: 0; } }
 </style>

@@ -75,7 +75,7 @@ const heroKicker = collection.kicker
 
   <section class="section section--tight">
     <div class="container container--tight">
-      <ProductGrid client:load products={items} money={config.money} base={urls.base} />
+      <ProductGrid client:load products={items} money={config.money} base={urls.base} merchandising={config.merchandising} />
       <CollectionDiscovery
         client:load
         collectionTitle={collection.title}
@@ -85,6 +85,7 @@ const heroKicker = collection.kicker
         money={config.money}
         base={urls.base}
         hasOtherCollections={all.length > 1}
+        merchandising={config.merchandising}
       />
     </div>
   </section>

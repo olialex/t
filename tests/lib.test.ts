@@ -5,14 +5,25 @@ import { demoStorefront } from '../src/lib/data/demo.ts';
 import { resolveTenantSlug } from '../src/lib/data/index.ts';
 import {
   buildCategoryTree,
+  buildPriceHistogram,
+  categoryLabel,
   countActiveFilters,
   DEFAULT_FILTERS,
   descendantIds,
+  filterByPriceRange,
   filterProducts,
   filtersFromParams,
   filtersToParams,
+  matchesQuery,
+  matchesWords,
+  normalizePriceRange,
   normalizeText,
   priceBounds,
+  queryWords,
+  resolveCatalogView,
+  searchCatalogPreview,
+  slugifyText,
+  stripDiacritics,
 } from '../src/lib/filters.ts';
 import { addItem, cartKey, cartMetrics, changeQuantity, sanitizeCart } from '../src/lib/cart.ts';
 import { formatPrice, formatSecondary, splitHighlight } from '../src/lib/format.ts';
@@ -35,8 +46,48 @@ const byId = (id: string) => products.find((p) => p.id === id)!;
 
 // ---------- Filtros ----------
 
-test('normalizeText quita tildes y mayúsculas', () => {
+test('normalizeText y stripDiacritics quitan tildes y preservan/normalizan caja', () => {
+  assert.equal(stripDiacritics('Árbol Ñandú'), 'Arbol Nandu');
   assert.equal(normalizeText('  CAMISETA Ñandú Áé '), 'camiseta nandu ae');
+  assert.equal(slugifyText('  Camiseta Ñandú 100%! '), 'camiseta-nandu-100');
+  assert.equal(slugifyText('!!!', 10, 'fallback'), 'fallback');
+});
+
+test('queryWords, matchesWords y matchesQuery encuentran todas las palabras sin tildes', () => {
+  assert.deepEqual(queryWords('  Taza   Cerámica '), ['taza', 'ceramica']);
+  assert.deepEqual(queryWords('   '), []);
+  assert.equal(matchesWords(['taza', 'ceramica'], ['Taza artesanal', 'Hecha en cerámica']), true);
+  assert.equal(matchesWords(['taza', 'vidrio'], ['Taza artesanal', 'cerámica']), false);
+  assert.equal(matchesQuery('lavanda vela', ['Vela de soja', 'Aroma lavanda']), true);
+});
+
+test('categoryLabel y filterByPriceRange reutilizables', () => {
+  assert.equal(categoryLabel(categories, 'offers'), 'Ofertas');
+  assert.equal(categoryLabel(categories, 'ropa'), 'Ropa');
+  assert.equal(categoryLabel(categories, 'desconocida'), 'desconocida');
+  const ranged = filterByPriceRange(products, 10, 15);
+  assert.ok(ranged.length > 0 && ranged.every((p) => p.price >= 10 && p.price <= 15));
+  assert.equal(filterByPriceRange(products, null, null).length, products.length);
+});
+
+test('resolveCatalogView iguala filterProducts y conserva rango de categoría cuando búsqueda vacía resultados', () => {
+  const filters = { ...DEFAULT_FILTERS, category: 'ropa', minPrice: 12, maxPrice: 20, sort: 'price-asc' as const };
+  const view = resolveCatalogView(products, categories, filters);
+  const direct = filterProducts(products, categories, filters);
+  assert.deepEqual(view.results.map((p) => p.id), direct.map((p) => p.id));
+  assert.deepEqual(view.bounds, priceBounds(view.pricePool));
+
+  const emptySearch = resolveCatalogView(products, categories, {
+    ...DEFAULT_FILTERS,
+    category: 'ropa',
+    query: 'inexistente-xyz',
+  });
+  assert.equal(emptySearch.results.length, 0);
+  assert.ok(emptySearch.pricePool.length > 0);
+  assert.deepEqual(
+    emptySearch.bounds,
+    priceBounds(filterProducts(products, categories, { ...DEFAULT_FILTERS, category: 'ropa' })),
+  );
 });
 
 test('una categoría padre incluye los productos de sus hijas', () => {
@@ -111,6 +162,52 @@ test('priceBounds redondea hacia afuera', () => {
   assert.equal(b.min, 5);
   assert.equal(b.max, 42);
   assert.deepEqual(priceBounds([]), { min: 0, max: 0 });
+});
+
+test('buildPriceHistogram calcula concentración, rango activo y normalización', () => {
+  const full = buildPriceHistogram(products, null, null);
+  assert.equal(full.min, 5);
+  assert.equal(full.max, 42);
+  assert.equal(full.totalCount, products.length);
+  assert.equal(full.inRangeCount, products.length);
+  assert.equal(full.bins.reduce((sum, b) => sum + b.count, 0), products.length);
+  assert.ok(full.bins.every((b) => b.inRange));
+  assert.ok(full.bins.some((b) => b.heightPct === 100));
+
+  const narrowed = buildPriceHistogram(products, 10, 20);
+  assert.equal(narrowed.effectiveMin, 10);
+  assert.equal(narrowed.effectiveMax, 20);
+  assert.ok(narrowed.inRangeCount < products.length);
+  assert.ok(narrowed.bins.some((b) => !b.inRange));
+  assert.ok(narrowed.bins.some((b) => b.inRange && b.count > 0));
+
+  const single = buildPriceHistogram([byId('taza-ceramica')], null, null);
+  assert.equal(single.min, single.max);
+  assert.equal(single.bins.length, 1);
+  assert.equal(single.bins[0]!.heightPct, 100);
+
+  assert.equal(buildPriceHistogram([], null, null).bins.length, 0);
+
+  assert.deepEqual(normalizePriceRange(5, 42, { min: 5, max: 42 }), { minPrice: null, maxPrice: null });
+  assert.deepEqual(normalizePriceRange(25, 12, { min: 5, max: 42 }), { minPrice: 12, maxPrice: 25 });
+  assert.deepEqual(normalizePriceRange(1, 50, { min: 5, max: 42 }), { minPrice: null, maxPrice: null });
+});
+
+test('searchCatalogPreview: sugerencias vacías disponibles y coincidencias filtradas', () => {
+  const idle = searchCatalogPreview(products, categories, '   ');
+  assert.equal(idle.hasQuery, false);
+  assert.ok(idle.items.length > 0 && idle.items.length <= 4);
+  assert.ok(idle.items.every((p) => p.inStock));
+
+  const hit = searchCatalogPreview(products, categories, 'ceramica');
+  assert.equal(hit.hasQuery, true);
+  assert.equal(hit.total, 1);
+  assert.equal(hit.items[0]!.id, 'taza-ceramica');
+
+  const miss = searchCatalogPreview(products, categories, 'inexistente-xyz');
+  assert.equal(miss.hasQuery, true);
+  assert.equal(miss.total, 0);
+  assert.deepEqual(miss.items, []);
 });
 
 // ---------- Carrito ----------
@@ -274,8 +371,14 @@ test('el acento usado como texto cumple contraste AA en ambos modos (claro/oscur
         assert.ok(contrastRatio(vars['--text']!, vars['--bg']!) >= 7, `text ${preset}/${tone.id}`);
         assert.ok(contrastRatio(vars['--heading-color']!, vars['--bg']!) >= 4.5, `heading ${preset}/${tone.id}`);
         assert.ok(contrastRatio(vars['--header-text']!, vars['--header-bg']!) >= 4.5, `header ${preset}/${tone.id}`);
+        assert.ok(contrastRatio(vars['--header-muted']!, vars['--header-bg']!) >= 4.5, `headerMuted ${preset}/${tone.id}`);
       }
     }
+  }
+  for (const grayHeader of ['#D4D4D8', '#808080', '#707070', '#52525B', '#27272A']) {
+    const vars = buildThemeVars({ ...config.theme, headerBg: grayHeader });
+    assert.ok(contrastRatio(vars['--header-text']!, vars['--header-bg']!) >= 4.5, `gray header text ${grayHeader}`);
+    assert.ok(contrastRatio(vars['--header-muted']!, vars['--header-bg']!) >= 4.5, `gray header muted ${grayHeader}`);
   }
   assert.ok(contrastRatio(ensureContrast('#FFFF00', '#FFFFFF'), '#FFFFFF') >= 4.5);
 });

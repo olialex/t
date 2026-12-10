@@ -290,8 +290,17 @@ export function createSupabaseRepo(opts: Options): AdminRepo {
     },
 
     async aiProductFromPhotos(input) {
-      const r = await authedPost<{ product: PhotoAssistResult['product']; image: PhotoAssistResult['image']; warnings: string[]; left: PhotoAssistResult['left'] }>('/api/product-from-photo', input);
-      return { product: r.product, image: r.image ?? null, warnings: r.warnings ?? [], left: r.left };
+      const r = await authedPost<{ product: PhotoAssistResult['product']; warnings: string[]; left: PhotoAssistResult['left'] }>('/api/product-from-photo', input);
+      return { product: r.product, warnings: r.warnings ?? [], left: r.left };
+    },
+    async aiAdminChat(input) {
+      const r = await authedPost<{ text: string; report?: import('../lib/ai/admin-assistant.ts').AdminReport; operations: import('../lib/ai/admin-assistant.ts').RawAdminOperation[]; changes: import('../lib/ai/admin-assistant.ts').ResolvedAdminChange[] }>('/api/admin/assistant', input);
+      return {
+        text: r.text ?? '',
+        ...(r.report ? { report: r.report } : {}),
+        operations: r.operations ?? [],
+        changes: r.changes ?? [],
+      };
     },
 
     async teamList() { return (await teamApi({ action: 'list' })).members ?? []; },

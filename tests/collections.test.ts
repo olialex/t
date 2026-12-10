@@ -30,9 +30,10 @@ const memory = (): KeyValueStorage => {
 };
 
 // ---------- Novedades y Ofertas (automáticas) ----------
-test('newProducts: solo los de los últimos 45 días, el más reciente primero', () => {
+test('newProducts: solo los de los últimos N días (30 por defecto), el más reciente primero', () => {
   const s = mkStore();
   assert.deepEqual(newProducts(s.products, NOW).map((p) => p.id), ['crema-manos', 'vela-soja', 'manta-tejida', 'sudadera-capucha']);
+  assert.deepEqual(newProducts(s.products, NOW, 10).map((p) => p.id), ['crema-manos', 'vela-soja']);
 });
 
 test('newProducts: sin fecha solo cuenta la etiqueta «Nuevo»; respeta el límite', () => {
@@ -237,11 +238,13 @@ test('repo-local: datos guardados antes de esta versión se completan (home, col
   delete old.collections;
   delete old.config.home;
   delete old.config.theme.cardStyle;
+  delete old.config.merchandising;
   const storage = memory();
   storage.setItem('listo_admin_demo_v1', JSON.stringify(old));
   const repo = createLocalRepo({ storage, now: () => NOW });
   const cfg = await repo.getConfig();
   assert.deepEqual(cfg.home, { news: true, offers: true, collectionIds: [] });
   assert.equal(cfg.theme.cardStyle, 'classic');
+  assert.equal(cfg.merchandising?.defaultStrategy, 'balanced');
   assert.ok((await repo.listCollections()).length > 0);
 });

@@ -53,19 +53,21 @@ export interface Product {
   price: number;
   /** Precio anterior. Si es mayor que `price`, el producto está en oferta. */
   compareAtPrice?: number;
+  /** ISO. Fecha límite opcional de la oferta vigente. */
+  offerEndsAt?: string;
   image: Img;
   gallery: Img[];
   /** Categoría a la que pertenece (puede ser padre o hija). */
   categoryId: string;
   badge?: string;
   inStock: boolean;
+  /** Unidades disponibles si el producto controla inventario (`null` o `undefined` = sin límite). */
+  stock?: number | null;
   options?: ProductOption[];
   /** Datos técnicos opcionales: [{ label: 'Material', value: 'Algodón' }] */
   specs?: { label: string; value: string }[];
   /** Unidades vendidas en pedidos válidos (para ordenar de más vendidos a menos vendidos). */
   soldCount?: number;
-  /** Ids de productos que se ofrecen juntos («Completa tu compra»). */
-  related?: string[];
 }
 
 export interface Category {
@@ -88,6 +90,43 @@ export interface CategoryVisual {
   icon?: string;
 }
 
+export type ShelfStrategy =
+  | 'balanced'
+  | 'best-sellers'
+  | 'new-first'
+  | 'offers-first'
+  | 'low-stock-first'
+  | 'manual'
+  | 'price-asc'
+  | 'price-desc';
+
+export interface CollectionMerchandisingRule {
+  /** 'inherit' o undefined = usa la estrategia general de la tienda. */
+  strategy?: ShelfStrategy | 'inherit';
+  /** undefined = hereda la configuración general; true = agotados al final; false = respetar orden elegido. */
+  outOfStockToEnd?: boolean;
+  /** Productos fijados al inicio de la colección (en este orden). */
+  pinnedProductIds?: string[];
+  /** Productos enviados al final de la colección (antes de agotados si aplica). */
+  demotedProductIds?: string[];
+  /** Orden manual explícito de productos en esta colección (cuando la estrategia es 'manual'). */
+  orderedProductIds?: string[];
+}
+
+export interface MerchandisingConfig {
+  defaultStrategy: ShelfStrategy;
+  outOfStockToEnd: boolean;
+  lowStockThreshold: number;
+  showNewBadge: boolean;
+  newDays: number;
+  showOfferBadge: boolean;
+  showBestSellerBadge: boolean;
+  bestSellerMinUnits: number;
+  pinnedProductIds: string[];
+  demotedProductIds: string[];
+  collectionRules?: Record<string, CollectionMerchandisingRule>;
+}
+
 export interface Collection {
   id: string;
   slug: string;
@@ -99,6 +138,8 @@ export interface Collection {
   /** Colección «de temporada»: solo se muestra entre estas fechas (YYYY-MM-DD o ISO). Ambas son opcionales. */
   startsAt?: string;
   endsAt?: string;
+  /** Reglas opcionales de organización para el estante de esta colección. */
+  merchandising?: CollectionMerchandisingRule;
 }
 
 // ---------- Configuración visual y de contenido ----------
@@ -163,15 +204,47 @@ export interface Cta {
   href: string;
 }
 
+export type HeroSlideStyle = 'editorial' | 'split';
+export type HeroSlideTone = 'auto' | 'accent' | 'secondary' | 'dark' | 'light';
+
+export interface HeroSlide {
+  id: string;
+  /** Estilo visual del slide en escritorio: editorial (fondo inmersivo) o split (texto a la izquierda, imagen a la derecha). */
+  style: HeroSlideStyle;
+  /** Personalización cromática propia del slide (auto, acento, secundario, oscuro, claro). */
+  tone?: HeroSlideTone;
+  /** Color de fondo personalizado opcional en hexadecimal (#RRGGBB). */
+  bgColor?: string;
+  badge?: string;
+  /** Texto con *partes resaltadas* entre asteriscos. */
+  title: string;
+  subtitle?: string;
+  /** Descripción breve opcional (se muestra debajo del subtítulo en escritorio). */
+  description?: string;
+  /** Imagen principal (escritorio y respaldo en móvil si no se define mobileImage). */
+  image: Img;
+  /** Imagen exclusiva para móvil 1:1 (sin texto ni botones; toda la imagen funciona como botón). */
+  mobileImage?: Img;
+  /** Destino exclusivo al pulsar la imagen en móvil (si falta, usa primaryCta.href). */
+  mobileHref?: string;
+  primaryCta: Cta;
+  secondaryCta?: Cta;
+}
+
 export interface HeroConfig {
   layout: 'image' | 'split';
   badge?: string;
   /** Texto con *partes resaltadas* entre asteriscos. */
   title: string;
   subtitle?: string;
+  description?: string;
   image: Img;
+  mobileImage?: Img;
+  mobileHref?: string;
   primaryCta: Cta;
   secondaryCta?: Cta;
+  /** Hasta 5 slides configurables del hero estilo eBay. */
+  slides?: HeroSlide[];
 }
 
 export interface AboutConfig {
@@ -202,6 +275,10 @@ export interface AssistantConfig {
   name: string;
   welcome: string;
   tone: AssistantTone;
+  /** Personalidad o estilo propio adicional del asistente (opcional). */
+  personality?: string;
+  /** Foto o avatar opcional del asistente para la tienda. */
+  avatar?: Img;
   /** Texto libre: horarios, formas de pago, zonas de entrega, políticas... */
   knowledge: string;
   faqs: { q: string; a: string }[];
@@ -284,10 +361,11 @@ export interface StoreConfig {
   categoryVisuals?: Record<string, CategoryVisual>;
   testimonials: Testimonial[];
   catalog: { kicker?: string; title: string; searchPlaceholder: string };
-  /** `sameAsAbout` (por defecto sí): el pie muestra las redes de «Sobre nosotros»; en false usa su propia lista (`socials`). */
-  footer: { text: string; socials: SocialLink[]; sameAsAbout?: boolean };
+  footer: { text: string; socials: SocialLink[] };
   /** Qué colecciones se ven en el inicio. */
   home: HomeConfig;
+  /** Organización general del estante y etiquetas automáticas (Nuevo, Oferta, Más vendido). */
+  merchandising?: MerchandisingConfig;
   /** SEO general de la tienda; `image` es la imagen por defecto al compartir cualquier página. */
   seo: { title: string; description: string; image?: Img };
   /** SEO propio de las páginas fijas (el inicio usa `seo`). Si falta algo, se usa un texto automático. */

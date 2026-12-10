@@ -432,10 +432,10 @@ export function buildProducts(analysis: ImportAnalysis, ctx: BuildContext): Admi
 // ---------- Plantilla de ejemplo ----------
 
 export function templateCsv(): string {
-  const header = ['nombre', 'precio', 'precio anterior', 'stock', 'categoría', 'descripción', 'sku', 'etiqueta', 'visible', 'imágenes', 'opciones'];
+  const header = ['nombre', 'precio', 'precio anterior', 'stock', 'categoría', 'descripción', 'sku', 'visible', 'imágenes', 'opciones'];
   const rows = [
-    ['Camiseta básica', '12,50', '15', '30', 'Ropa > Camisetas', 'Algodón suave, corte regular.', 'CAM-001', 'Nuevo', 'sí', 'https://ejemplo.com/foto1.webp', 'Talla: S|M|L; Color: Negro=#111111|Arena=#D9C7A8'],
-    ['Taza de cerámica', '8', '', '', 'Hogar', 'Taza de 350 ml apta para microondas.', 'TAZ-010', '', 'sí', '', ''],
+    ['Camiseta básica', '12,50', '15', '30', 'Ropa > Camisetas', 'Algodón suave, corte regular.', 'CAM-001', 'sí', 'https://ejemplo.com/foto1.webp', 'Talla: S|M|L; Color: Negro=#111111|Arena=#D9C7A8'],
+    ['Taza de cerámica', '8', '', '', 'Hogar', 'Taza de 350 ml apta para microondas.', 'TAZ-010', 'sí', '', ''],
   ];
   return '﻿' + toCsv([header, ...rows], ';');
 }

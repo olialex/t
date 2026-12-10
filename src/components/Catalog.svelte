@@ -3,16 +3,17 @@
   import ProductCard from './ProductCard.svelte';
   import Dialog from './Dialog.svelte';
   import Icon from './Icon.svelte';
-  import type { Category, Filters, MoneyConfig, Product } from '../types.ts';
+  import SearchInput from './SearchInput.svelte';
+  import PriceRangeFilter from './PriceRangeFilter.svelte';
+  import type { Category, Filters, MerchandisingConfig, MoneyConfig, Product } from '../types.ts';
   import {
     DEFAULT_FILTERS,
     SORT_OPTIONS,
     buildCategoryTree,
+    categoryLabel,
     countActiveFilters,
-    filterProducts,
     filtersToParams,
-    isOnSale,
-    priceBounds,
+    resolveCatalogView,
     type CategoryNode,
   } from '../lib/filters.ts';
   import { formatPrice, plural } from '../lib/format.ts';
@@ -27,6 +28,7 @@
     title,
     searchPlaceholder,
     base,
+    merchandising,
   }: {
     products: Product[];
     categories: Category[];
@@ -36,6 +38,7 @@
     title: string;
     searchPlaceholder: string;
     base: string;
+    merchandising?: MerchandisingConfig;
   } = $props();
 
   const PAGE_SIZE = 24;
@@ -45,11 +48,13 @@
   const current: Filters = $derived(mounted ? $filters : initial);
 
   const tree = $derived(buildCategoryTree(categories, products));
-  const bounds = $derived(priceBounds(products));
-  const results = $derived(filterProducts(products, categories, current));
+  const catalogView = $derived(resolveCatalogView(products, categories, current, merchandising));
+  const pricePool = $derived(catalogView.pricePool);
+  const bounds = $derived(catalogView.bounds);
+  const results = $derived(catalogView.results);
   const activeCount = $derived(countActiveFilters(current));
-  const hasOffers = $derived(products.some(isOnSale));
   const dirty = $derived(activeCount > 0 || current.query.trim().length > 0);
+  const priceScopeLabel = $derived(current.category === 'all' ? 'toda la tienda' : categoryLabel(categories, current.category));
 
   let visibleCount = $state(PAGE_SIZE);
   const visible = $derived(results.slice(0, visibleCount));
@@ -64,14 +69,21 @@
     return () => catalogReady.set(false);
   });
 
-  // Al cambiar cualquier filtro volvemos a la primera "página" y sincronizamos la URL.
+  // Al cambiar cualquier filtro volvemos a la primera "página" y sincronizamos la URL sin saturar el historial.
   $effect(() => {
     const f = current;
     untrack(() => (visibleCount = PAGE_SIZE));
     if (!mounted) return;
     const qs = filtersToParams(f).toString();
-    const hash = location.hash;
-    history.replaceState(null, '', `${location.pathname}${qs ? `?${qs}` : ''}${hash}`);
+    const nextUrl = `${location.pathname}${qs ? `?${qs}` : ''}${location.hash}`;
+    const timer = setTimeout(() => {
+      try {
+        history.replaceState(null, '', nextUrl);
+      } catch {
+        /* ignore browser rate-limits */
+      }
+    }, 120);
+    return () => clearTimeout(timer);
   });
 
   // Al abrir el drawer, desplegamos la categoría activa.
@@ -93,21 +105,6 @@
     filters.set({ ...DEFAULT_FILTERS });
   }
 
-  function onSearch(event: Event) {
-    patch({ query: (event.currentTarget as HTMLInputElement).value });
-  }
-
-  function numberOrNull(value: string): number | null {
-    if (value.trim() === '') return null;
-    const n = Number(value);
-    return Number.isFinite(n) && n >= 0 ? n : null;
-  }
-
-  function categoryName(id: string): string {
-    if (id === 'offers') return 'Ofertas';
-    return categories.find((c) => c.id === id)?.name ?? id;
-  }
-
   const summary = $derived(
     current.query.trim()
       ? `${plural(results.length, 'resultado', 'resultados')} para «${current.query.trim()}»`
@@ -116,18 +113,14 @@
 </script>
 
 <div class="catalog-tools">
-  <form class="search" role="search" onsubmit={(e) => e.preventDefault()}>
-    <label for="cat-search" class="sr-only">Buscar en el catálogo</label>
-    <Icon name="search" size={18} />
-    <input
-      id="cat-search"
-      type="search"
-      placeholder={searchPlaceholder}
-      autocomplete="off"
-      value={current.query}
-      oninput={onSearch}
-    />
-  </form>
+  <SearchInput
+    id="cat-search"
+    label="Buscar en el catálogo"
+    placeholder={searchPlaceholder}
+    value={current.query}
+    clearable={true}
+    oninput={(query) => patch({ query })}
+  />
   <button
     type="button"
     class="btn btn--soft filter-btn"
@@ -146,7 +139,7 @@
   {#if dirty}
     <ul class="chips" aria-label="Filtros activos">
       {#if current.category !== 'all'}
-        <li><button type="button" class="chip-btn" onclick={() => patch({ category: 'all' })}>{categoryName(current.category)} <Icon name="close" size={14} /><span class="sr-only">Quitar filtro</span></button></li>
+        <li><button type="button" class="chip-btn" onclick={() => patch({ category: 'all' })}>{categoryLabel(categories, current.category)} <Icon name="close" size={14} /><span class="sr-only">Quitar filtro</span></button></li>
       {/if}
       {#if current.onlyOffers}
         <li><button type="button" class="chip-btn" onclick={() => patch({ onlyOffers: false })}>En oferta <Icon name="close" size={14} /><span class="sr-only">Quitar filtro</span></button></li>
@@ -173,7 +166,7 @@
 {:else}
   <div class="grid">
     {#each visible as product (product.id)}
-      <ProductCard {product} {money} {base} />
+      <ProductCard {product} {money} {base} {merchandising} />
     {/each}
   </div>
   {#if results.length > visible.length}
@@ -217,13 +210,6 @@
             <span>Todas</span><span class="tree-count">{products.length}</span>
           </button>
         </li>
-        {#if hasOffers}
-          <li>
-            <button type="button" class="tree-btn" class:is-active={current.category === 'offers'} aria-pressed={current.category === 'offers'} onclick={() => patch({ category: 'offers' })}>
-              <span>Ofertas</span><span class="tree-count">{products.filter(isOnSale).length}</span>
-            </button>
-          </li>
-        {/if}
         {#each tree as parent (parent.id)}
           {@const expanded = openParent === parent.id}
           <li class="tree-group" class:is-open={expanded}>
@@ -259,19 +245,14 @@
       </ul>
     </section>
 
-    <fieldset class="f-section">
-      <legend>Precio ({money.symbol})</legend>
-      <div class="price-pair">
-        <div class="field">
-          <label for="f-min">Mínimo</label>
-          <input id="f-min" type="number" inputmode="decimal" min="0" placeholder={String(bounds.min)} value={current.minPrice ?? ''} onchange={(e) => patch({ minPrice: numberOrNull(e.currentTarget.value) })} />
-        </div>
-        <div class="field">
-          <label for="f-max">Máximo</label>
-          <input id="f-max" type="number" inputmode="decimal" min="0" placeholder={String(bounds.max)} value={current.maxPrice ?? ''} onchange={(e) => patch({ maxPrice: numberOrNull(e.currentTarget.value) })} />
-        </div>
-      </div>
-    </fieldset>
+    <PriceRangeFilter
+      products={pricePool}
+      {money}
+      minPrice={current.minPrice}
+      maxPrice={current.maxPrice}
+      scopeLabel={priceScopeLabel}
+      onChange={(next) => patch(next)}
+    />
 
     <section class="f-section" aria-label="Más filtros">
       <label class="switch">

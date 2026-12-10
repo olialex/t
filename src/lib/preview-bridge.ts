@@ -22,6 +22,7 @@ export const PREVIEW_SOURCE = 'listo-preview';
 export type PreviewMessage =
   | { source: typeof PREVIEW_SOURCE; type: 'config'; config: StoreConfig; icons?: Record<string, string>; fonts?: PlatformFont[] }
   | { source: typeof PREVIEW_SOURCE; type: 'focus'; section: string }
+  | { source: typeof PREVIEW_SOURCE; type: 'hero-slide'; index: number }
   | { source: typeof PREVIEW_SOURCE; type: 'ready' };
 
 export function getPath(obj: unknown, path: string): unknown {
@@ -163,12 +164,16 @@ export function applyConfig(doc: Document, config: StoreConfig, icons?: Record<s
     if (actions) actions.hidden = !aboutButtons.primary.visible && !aboutButtons.secondary.visible;
   }
 
-  // 3b) Franja de categorías (isla de Svelte): se le avisa con un evento para que redibuje fotos e iconos
+  // 3b) Franja de categorías y Hero slider (islas de Svelte): se avisa por evento para actualizar al instante
   const win = doc.defaultView;
   if (win && typeof win.CustomEvent === 'function') {
     const detail = { visuals: config.categoryVisuals ?? {}, icons: icons ?? {} };
     (win as unknown as Record<string, unknown>).__listoCategoryVisuals = detail; // por si la isla aún no se montó
     win.dispatchEvent(new win.CustomEvent('listo:category-visuals', { detail }));
+
+    const heroDetail = { hero: config.hero, theme: config.theme };
+    (win as unknown as Record<string, unknown>).__listoHeroConfig = heroDetail;
+    win.dispatchEvent(new win.CustomEvent('listo:hero-config', { detail: heroDetail }));
   }
 
   // 4) Banner activo o no
@@ -198,6 +203,10 @@ export function initPreviewBridge(win: Window): () => void {
       // El panel abrió la configuración de una sección: se muestra esa parte de la tienda.
       const el = win.document.querySelector<HTMLElement>(`main > [data-section="${CSS.escape(msg.section)}"]`);
       el?.scrollIntoView({ behavior: win.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      return;
+    }
+    if (msg.type === 'hero-slide' && typeof msg.index === 'number') {
+      win.dispatchEvent(new CustomEvent('listo:hero-slide', { detail: { index: msg.index } }));
       return;
     }
     if (msg.type !== 'config' || !msg.config) return;

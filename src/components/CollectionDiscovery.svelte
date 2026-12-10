@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import ProductCard from './ProductCard.svelte';
   import Icon from './Icon.svelte';
-  import type { MoneyConfig, Product } from '../types.ts';
+  import type { MerchandisingConfig, MoneyConfig, Product } from '../types.ts';
   import { DISCOVERY_BATCH_SIZE, sliceDiscoveryFeed } from '../lib/collection-discovery.ts';
   import { NEWS_LIMIT } from '../lib/collections.ts';
   import { plural } from '../lib/format.ts';
@@ -16,6 +16,7 @@
     money,
     base,
     hasOtherCollections = false,
+    merchandising,
   }: {
     collectionTitle: string;
     collectionCount: number;
@@ -24,6 +25,7 @@
     money: MoneyConfig;
     base: string;
     hasOtherCollections?: boolean;
+    merchandising?: MerchandisingConfig;
   } = $props();
 
   const urls = $derived(makeUrls(base));
@@ -97,7 +99,7 @@
 
     <div class="grid">
       {#each feed.visible as product (product.id)}
-        <ProductCard {product} {money} {base} />
+        <ProductCard {product} {money} {base} {merchandising} />
       {/each}
     </div>
 

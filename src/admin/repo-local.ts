@@ -6,8 +6,10 @@ import type { Category, Collection, StoreConfig, Storefront } from '../types.ts'
 import { RepoError, createEmitter, type AdminRepo } from './repo.ts';
 import { demoStorefront } from '../lib/data/demo.ts';
 import { applySlugChange, uniqueSlug } from '../lib/products-admin.ts';
+import { isOfferExpired } from '../lib/filters.ts';
 import { canMove, orderTotal } from '../lib/orders-admin.ts';
 import { makeOrderCode } from '../lib/whatsapp.ts';
+import { normalizeMerchandising } from '../lib/merchandising.ts';
 
 /**
  * REPOSITORIO LOCAL (DEMO)
@@ -66,7 +68,6 @@ export function seedState(now: Date, store: Storefront = demoStorefront()): Stat
     images: p.gallery,
     options: p.options ?? [],
     specs: p.specs ?? [],
-    related: p.related ?? [],
     position: i + 1,
     updatedAt: new Date(now.getTime() - (i + 1) * 3_600_000).toISOString(),
     createdAt: p.createdAt,
@@ -117,6 +118,7 @@ function migrate(state: State): State {
     state.config.theme.bgTone = rawTheme.preset === 'warm' ? 'soft' : 'pure';
   }
   state.config.theme.cardStyle = state.config.theme.cardStyle === 'boxed' ? 'boxed' : 'classic';
+  state.config.merchandising = normalizeMerchandising(state.config.merchandising);
   return state;
 }
 
@@ -144,7 +146,26 @@ export function createLocalRepo(opts: LocalOptions): AdminRepo {
     }
     return seedState(now());
   };
+  const sweepExpiredOffers = (list: AdminProduct[], nowMs: number): { list: AdminProduct[]; changed: boolean } => {
+    let changed = false;
+    const next = list.map((p) => {
+      if (typeof p.compareAtPrice === 'number' && p.compareAtPrice > p.price && isOfferExpired(p.offerEndsAt, nowMs)) {
+        changed = true;
+        const copy: AdminProduct = { ...p, price: p.compareAtPrice };
+        delete copy.compareAtPrice;
+        delete copy.offerEndsAt;
+        return copy;
+      }
+      return p;
+    });
+    return { list: next, changed };
+  };
+
   let state = load();
+  {
+    const swept = sweepExpiredOffers(state.products, now().getTime());
+    if (swept.changed) state.products = swept.list;
+  }
   let team: TeamMember[] = [{ userId: 'u1', email: 'dueno@demo.test', role: 'admin', createdAt: new Date().toISOString() }];
   const save = () => {
     opts.storage.setItem(key, JSON.stringify(state));
@@ -269,17 +290,73 @@ export function createLocalRepo(opts: LocalOptions): AdminRepo {
     async deleteCollection(id) {
       await wait();
       state.collections = state.collections.filter((x) => x.id !== id);
+      if (state.config.merchandising?.collectionRules?.[id]) {
+        const nextRules = { ...state.config.merchandising.collectionRules };
+        delete nextRules[id];
+        state.config.merchandising = { ...state.config.merchandising, collectionRules: nextRules };
+      }
       save();
     },
 
-    async aiProductFromPhotos() {
+    async aiProductFromPhotos(input) {
       await wait();
+      const baseName = input.current?.name?.trim() || input.hint.trim() || 'Camisa manga larga (demo)';
+      const missing: string[] = [];
+      if (!(input.current?.price && input.current.price > 0)) missing.push('precio');
+      if (!input.current?.options?.length) missing.push('talla', 'color');
       return {
-        product: { name: 'Camisa manga larga (demo)', subtitle: 'Fresca y lista para cualquier día', description: 'Una camisa de manga larga que se ve bien desde que te la pones: corte limpio y un color fácil de combinar.\n\nIdeal para la oficina o una salida con calma. Datos de ejemplo del modo demo.', seoTitle: 'Camisa de manga larga para hombre', seoDescription: 'Camisa de manga larga cómoda y fácil de combinar. Mira fotos y pide por WhatsApp.', brand: '', model: '', categoryId: '', options: [{ name: 'Color', values: ['Azul', 'Blanco'], hex: { Azul: '#2F6FDE', Blanco: '#FFFFFF' } }], specs: [{ label: 'Manga', value: 'Larga' }, { label: 'Cuidado', value: 'Lavar a 30 °C' }], price: null, missing: ['talla', 'precio'], confidence: 0.6 },
-        image: null,
+        product: {
+          name: baseName,
+          subtitle: 'Diseño práctico y listo para todos los días',
+          description: `${baseName} pensado para combinar comodidad y presencia desde el primer uso.\n\nIdeal para el día a día. Datos de ejemplo generados en modo demo.`,
+          seoTitle: `${baseName}`.slice(0, 60),
+          seoDescription: `${baseName}: revisa detalles, fotos y pide directo por WhatsApp.`.slice(0, 155),
+          imageAlt: `${baseName} — vista de producto`,
+          brand: '',
+          model: '',
+          categoryId: input.current?.categoryId || input.categories[0]?.id || '',
+          options: [{ name: 'Talla', values: ['S', 'M', 'L'] }],
+          specs: [{ label: 'Uso recomendado', value: 'Diario' }],
+          price: null,
+          missing,
+          confidence: 0.7,
+        },
         warnings: ['Modo demo: la IA real solo funciona con Supabase y GEMINI_API_KEY.'],
-        left: { scans: 99, images: 99 },
+        left: { scans: 99 },
       };
+    },
+    async aiAdminChat(input) {
+      let res: Response;
+      try {
+        res = await fetch('/api/admin/assistant', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            tenantId: state.tenant.id,
+            ...input,
+            snapshot: {
+              config: state.config,
+              categories: state.categories,
+              collections: state.collections,
+              products: state.products,
+              orders: state.orders,
+            },
+          }),
+        });
+      } catch {
+        throw new RepoError('No se pudo conectar con el servidor. Revisa tu conexión.', 'network');
+      }
+      const json = (await res.json().catch(() => ({}))) as Record<string, any>;
+      if (res.ok && json.ok) {
+        return {
+          text: String(json.text ?? ''),
+          ...(json.report ? { report: json.report } : {}),
+          operations: Array.isArray(json.operations) ? json.operations : [],
+          changes: Array.isArray(json.changes) ? json.changes : [],
+        };
+      }
+      const code = res.status === 401 ? 'auth' : res.status === 403 ? 'forbidden' : res.status >= 500 ? 'network' : 'validation';
+      throw new RepoError(typeof json.message === 'string' ? json.message : typeof json.error === 'string' ? json.error : 'No se pudo completar la consulta.', code);
     },
 
     // Equipo (demo en memoria: no se guarda entre recargas)
@@ -330,19 +407,26 @@ export function createLocalRepo(opts: LocalOptions): AdminRepo {
 
     async listProducts() {
       await wait();
+      const swept = sweepExpiredOffers(state.products, now().getTime());
+      if (swept.changed) {
+        state.products = swept.list;
+        save();
+      }
       return structuredClone(state.products);
     },
     async saveProduct(draft, opts) {
       await wait();
       const existing = draft.id ? state.products.find((p) => p.id === draft.id) : undefined;
       if (draft.id && !existing && !opts?.create) throw new RepoError('Ese producto ya no existe (¿lo borró otra persona?).', 'not_found');
+      const hasValidOffer = typeof draft.compareAtPrice === 'number' && draft.compareAtPrice > draft.price;
       const base = {
         ...structuredClone(draft),
         subtitle: draft.subtitle || undefined,
         description: draft.description || undefined,
         sku: draft.sku || undefined,
         badge: draft.badge || undefined,
-        compareAtPrice: draft.compareAtPrice || undefined,
+        compareAtPrice: hasValidOffer ? draft.compareAtPrice : undefined,
+        offerEndsAt: hasValidOffer && draft.offerEndsAt ? draft.offerEndsAt : undefined,
       };
       let saved: AdminProduct;
       if (existing) {

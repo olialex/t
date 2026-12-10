@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { access, can, defaultTab, sanitizeConfig, visibleTabs } from '../src/lib/plans.ts';
+import { access, can, defaultTab, partitionMobileTabs, sanitizeConfig, visibleTabs } from '../src/lib/plans.ts';
 import {
-  adjustStock, applyChange, bulkPatchFor, draftFromProduct, emptyDraft, isLow, isOut, parsePrice, parseStock,
-  queryProducts, slugify, toStorefrontProduct, uniqueSlug, validateProduct,
+  adjustStock, applyChange, bulkPatchFor, draftFromProduct, emptyDraft, isLow, isOnOffer, isOut,
+  normalizeOfferEndInput, offerPercentOf, parsePrice, parseStock, queryProducts, slugify,
+  toOfferDateInputValue, toStorefrontProduct, uniqueSlug, validateProduct,
 } from '../src/lib/products-admin.ts';
 import { canMove, countByStatus, filterOrders, orderTotal } from '../src/lib/orders-admin.ts';
 import { computeDashboard } from '../src/lib/dashboard.ts';
@@ -40,6 +41,23 @@ test('plans: pestañas visibles', () => {
   assert.ok(visibleTabs({ role: 'owner' }, 'basic').some((t) => t.id === 'inventario' && t.access.allowed), 'inventario está en todos los planes');
   assert.equal(defaultTab({ role: 'staff' }, 'basic'), 'productos');
   assert.equal(defaultTab({ role: 'owner' }, 'basic'), 'dashboard');
+});
+
+test('plans: partitionMobileTabs limita barra inferior a 4 y pasa el resto al drawer', () => {
+  const ownerTabs = visibleTabs({ role: 'owner' }, 'premium');
+  const splitOwner = partitionMobileTabs(ownerTabs);
+  assert.deepEqual(splitOwner.primary.map((t) => t.id), ['dashboard', 'productos', 'pedidos', 'asistente']);
+  assert.deepEqual(splitOwner.drawer.map((t) => t.id), ['inventario', 'colecciones', 'apariencia', 'equipo', 'ajustes']);
+  assert.equal(splitOwner.primary.length + splitOwner.drawer.length, ownerTabs.length);
+
+  const staffTabs = visibleTabs({ role: 'staff' }, 'basic');
+  const splitStaff = partitionMobileTabs(staffTabs);
+  assert.deepEqual(splitStaff.primary.map((t) => t.id), ['productos', 'pedidos']);
+  assert.deepEqual(splitStaff.drawer.map((t) => t.id), ['inventario']);
+
+  const capped = partitionMobileTabs(ownerTabs, ownerTabs.map((t) => t.id));
+  assert.equal(capped.primary.length, 4);
+  assert.equal(capped.drawer.length, ownerTabs.length - 4);
 });
 
 test('sanitizeConfig: plan básico solo cambia branding', () => {
@@ -138,6 +156,59 @@ test('acciones en lote', () => {
   assert.equal(bulkPatchFor(p, { kind: 'price-percent', percent: -10 }).price, 9);
   assert.equal(bulkPatchFor(p, { kind: 'stock-add', amount: 3 }).stock, 5);
   assert.equal(bulkPatchFor(p, { kind: 'stock-set', stock: null }).stock, null);
+});
+
+test('acciones en lote de ofertas y fechas límite', () => {
+  const base = mk({ price: 20, compareAtPrice: undefined });
+  const ends = normalizeOfferEndInput('2026-12-31')!;
+  assert.ok(ends.endsWith('Z'));
+  assert.equal(toOfferDateInputValue(ends), '2026-12-31');
+
+  const applied = bulkPatchFor(base, { kind: 'offer-apply', discountPercent: 25, offerEndsAt: ends });
+  assert.equal(applied.price, 15);
+  assert.equal(applied.compareAtPrice, 20);
+  assert.equal(applied.offerEndsAt, ends);
+
+  // Evita doble descuento si ya estaba en oferta
+  const alreadyOnSale = mk({ price: 15, compareAtPrice: 20 });
+  const reapplied = bulkPatchFor(alreadyOnSale, { kind: 'offer-apply', discountPercent: 50 });
+  assert.equal(reapplied.price, 10);
+  assert.equal(reapplied.compareAtPrice, 20);
+  assert.equal(reapplied.offerEndsAt, undefined);
+
+  // Fecha límite solo afecta productos en oferta
+  assert.deepEqual(bulkPatchFor(base, { kind: 'offer-deadline', offerEndsAt: ends }), {});
+  assert.deepEqual(bulkPatchFor(alreadyOnSale, { kind: 'offer-deadline', offerEndsAt: ends }), { offerEndsAt: ends });
+
+  // Quitar oferta restaura precio regular y quita fecha límite
+  const cleared = bulkPatchFor({ ...alreadyOnSale, offerEndsAt: ends }, { kind: 'offer-clear' });
+  assert.equal(cleared.price, 20);
+  assert.equal(cleared.compareAtPrice, undefined);
+  assert.equal(cleared.offerEndsAt, undefined);
+});
+
+test('ofertas activas, vencimiento automático y filtro en oferta', () => {
+  const tNow = Date.parse('2026-12-10T12:00:00Z');
+  const activeOffer = mk({ id: 'o1', price: 15, compareAtPrice: 20, offerEndsAt: '2026-12-20T23:59:59Z' });
+  const expiredOffer = mk({ id: 'o2', price: 15, compareAtPrice: 20, offerEndsAt: '2026-12-01T23:59:59Z' });
+  const regular = mk({ id: 'r1', price: 10, compareAtPrice: undefined });
+
+  assert.equal(isOnOffer(activeOffer, tNow), true);
+  assert.equal(isOnOffer(expiredOffer, tNow), false);
+  assert.equal(offerPercentOf(activeOffer, tNow), 25);
+  assert.equal(offerPercentOf(expiredOffer, tNow), null);
+
+  assert.deepEqual(
+    queryProducts([activeOffer, expiredOffer, regular], { query: '', categoryIds: null, filter: 'offers', sort: 'position' }, tNow).map((x) => x.id),
+    ['o1'],
+  );
+
+  // Al pasar a tienda, una oferta vencida vuelve automáticamente al precio regular
+  const storeExpired = toStorefrontProduct(expiredOffer, tNow);
+  assert.equal(storeExpired.price, 20);
+  assert.equal(storeExpired.compareAtPrice, undefined);
+  assert.equal(storeExpired.offerEndsAt, undefined);
+  assert.equal('badge' in storeExpired, false);
 });
 
 test('queryProducts: búsqueda sin tildes, filtros y orden', () => {
@@ -262,6 +333,20 @@ test('repo local: parche en lote y quitar valores', async () => {
   assert.equal(res!.stock, 99);
   assert.equal('compareAtPrice' in res!, false);
   assert.deepEqual(await r.patchProducts([{ id: 'nope', patch: { stock: 1 } }]), []);
+});
+
+test('repo local: vence ofertas expiradas automáticamente al listar', async () => {
+  let current = new Date('2026-12-01T12:00:00Z');
+  const storage = memory();
+  const r = createLocalRepo({ storage, now: () => current });
+  const p = (await r.listProducts())[0]!;
+  await r.patchProducts([{ id: p.id, patch: { price: 12, compareAtPrice: 20, offerEndsAt: '2026-12-05T23:59:59Z' } }]);
+  assert.equal((await r.listProducts()).find((x) => x.id === p.id)!.price, 12);
+  current = new Date('2026-12-06T01:00:00Z');
+  const after = (await r.listProducts()).find((x) => x.id === p.id)!;
+  assert.equal(after.price, 20);
+  assert.equal(after.compareAtPrice, undefined);
+  assert.equal(after.offerEndsAt, undefined);
 });
 
 test('repo local: pedidos, estados válidos y pedido simulado en vivo', async () => {

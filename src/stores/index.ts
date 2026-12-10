@@ -11,7 +11,7 @@ import { DEFAULT_FILTERS } from '../lib/filters.ts';
 
 // ---------- Paneles (solo uno abierto a la vez) ----------
 
-export type Panel = 'cart' | 'filters' | 'menu' | 'product' | null;
+export type Panel = 'cart' | 'filters' | 'search' | 'product' | null;
 
 export const panel = writable<Panel>(null);
 export const modalProduct = writable<Product | null>(null);
@@ -49,9 +49,6 @@ export function showToast(message: string, action?: { label: string; run: () => 
 // ---------- Carrito (se guarda en localStorage) ----------
 
 const CART_KEY = 'tienda_cart_v1';
-/** Lo que la persona eligió en la ficha del producto (para que «Añadir combo» use la misma talla/color/cantidad). */
-export const pdpPick = writable<{ selections: Selections; quantity: number }>({ selections: {}, quantity: 1 });
-
 export const cart = writable<CartItem[]>([]);
 export const cartReady = writable(false);
 

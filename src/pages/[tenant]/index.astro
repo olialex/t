@@ -31,7 +31,14 @@ const initialFilters = filtersFromParams(Astro.url.searchParams, categories);
 // En la vista previa del panel se dibujan TODAS y el puente muestra solo las elegidas (así el cambio es instantáneo).
 const preview = Astro.url.searchParams.get('preview') === '1';
 const resolved = resolveCollections(
-  { collections, products, config: { home: preview ? { news: true, offers: true, collectionIds: [] } : config.home } },
+  {
+    collections,
+    products,
+    config: {
+      home: preview ? { news: true, offers: true, collectionIds: [] } : config.home,
+      merchandising: config.merchandising,
+    },
+  },
   new Date(),
 );
 const shelves = preview ? resolved : homeShelves(resolved, config.home);
@@ -46,7 +53,7 @@ const whatsappUrl = buildWhatsAppUrl(config.checkout.phone, `Hola, ${config.name
     sections.map((section) => {
       switch (section) {
         case 'hero':
-          return <Hero hero={config.hero} base={urls.base} />;
+          return <Hero hero={config.hero} theme={config.theme} base={urls.base} />;
         case 'banner':
           return <Banner banner={config.banner} base={urls.base} />;
         case 'categories':
@@ -63,7 +70,7 @@ const whatsappUrl = buildWhatsAppUrl(config.checkout.phone, `Hola, ${config.name
               <div class="container container--tight shelves">
                 {shelves.map((c) => (
                   <div data-shelf={c.id}>
-                    <CollectionShelf client:load id={c.id} title={c.title} kicker={c.kicker} subtitle={c.subtitle} slug={c.slug} products={c.items.slice(0, 20)} total={c.items.length} money={config.money} base={urls.base} />
+                    <CollectionShelf client:load id={c.id} title={c.title} kicker={c.kicker} subtitle={c.subtitle} slug={c.slug} products={c.items.slice(0, 20)} total={c.items.length} money={config.money} base={urls.base} merchandising={config.merchandising} />
                   </div>
                 ))}
               </div>
@@ -85,6 +92,7 @@ const whatsappUrl = buildWhatsAppUrl(config.checkout.phone, `Hola, ${config.name
                   title={config.catalog.title}
                   searchPlaceholder={config.catalog.searchPlaceholder}
                   base={urls.base}
+                  merchandising={config.merchandising}
                 />
               </div>
             </section>

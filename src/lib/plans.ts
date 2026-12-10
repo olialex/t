@@ -1,4 +1,5 @@
 import { deepClone } from './clone.ts';
+import { normalizeMerchandising } from './merchandising.ts';
 import type { Feature, Plan, Role, Session, EditableConfig } from '../admin/types.ts';
 import type { StoreConfig } from '../types.ts';
 
@@ -73,19 +74,18 @@ export function can(session: Pick<Session, 'role'>, plan: Plan, feature: Feature
 
 // ---------- Pestañas del panel ----------
 
-export type TabId = 'dashboard' | 'productos' | 'inventario' | 'pedidos' | 'colecciones' | 'categorias' | 'apariencia' | 'ajustes' | 'asistente' | 'equipo';
+export type TabId = 'dashboard' | 'productos' | 'inventario' | 'pedidos' | 'colecciones' | 'apariencia' | 'ajustes' | 'asistente' | 'equipo';
 
 export const TABS: { id: TabId; label: string; icon: string; feature: Feature }[] = [
-  { id: 'dashboard', label: 'Resumen', icon: 'chart', feature: 'dashboard' },
+  { id: 'dashboard', label: 'Resumen', icon: 'grid', feature: 'dashboard' },
   { id: 'productos', label: 'Productos', icon: 'tag', feature: 'products' },
-  { id: 'inventario', label: 'Inventario', icon: 'box', feature: 'inventory' },
-  { id: 'categorias', label: 'Categorías', icon: 'folder', feature: 'catalog_edit' },
+  { id: 'inventario', label: 'Inventario', icon: 'grid', feature: 'inventory' },
   { id: 'colecciones', label: 'Colecciones', icon: 'tag', feature: 'catalog_edit' },
   { id: 'pedidos', label: 'Pedidos', icon: 'bag', feature: 'orders' },
   { id: 'apariencia', label: 'Apariencia', icon: 'sparkles', feature: 'branding' },
   { id: 'asistente', label: 'Asistente', icon: 'chat', feature: 'assistant' },
-  { id: 'equipo', label: 'Equipo', icon: 'users', feature: 'team' },
-  { id: 'ajustes', label: 'Ajustes', icon: 'gear', feature: 'settings' },
+  { id: 'equipo', label: 'Equipo', icon: 'check', feature: 'team' },
+  { id: 'ajustes', label: 'Ajustes', icon: 'pencil', feature: 'settings' },
 ];
 
 /**
@@ -100,6 +100,49 @@ export function visibleTabs(session: Pick<Session, 'role'>, plan: Plan) {
 
 export function defaultTab(session: Pick<Session, 'role'>, plan: Plan): TabId {
   return visibleTabs(session, plan).find((t) => t.access.allowed)?.id ?? 'pedidos';
+}
+
+export const SIDEBAR_PRIMARY_IDS: readonly TabId[] = ['dashboard', 'productos', 'pedidos'];
+
+export interface SidebarGroupDef {
+  id: 'catalogo' | 'gestion';
+  label: string;
+  icon: string;
+  tabIds: readonly TabId[];
+}
+
+export const SIDEBAR_GROUPS: readonly SidebarGroupDef[] = [
+  { id: 'catalogo', label: 'Catálogo y tienda', icon: 'sparkles', tabIds: ['inventario', 'colecciones', 'apariencia', 'asistente'] },
+  { id: 'gestion', label: 'Gestión y ajustes', icon: 'gear', tabIds: ['equipo', 'ajustes'] },
+];
+
+export function partitionSidebarTabs<T extends { id: TabId }>(tabs: readonly T[]) {
+  const byId = new Map(tabs.map((t) => [t.id, t]));
+  const primary = SIDEBAR_PRIMARY_IDS.map((id) => byId.get(id)).filter((t): t is T => !!t);
+  const groups = SIDEBAR_GROUPS.map((g) => ({
+    id: g.id,
+    label: g.label,
+    icon: g.icon,
+    tabs: g.tabIds.map((id) => byId.get(id)).filter((t): t is T => !!t),
+  })).filter((g) => g.tabs.length > 0);
+  return { primary, groups };
+}
+
+export const MOBILE_PINNED_TAB_IDS: readonly TabId[] = ['dashboard', 'productos', 'pedidos', 'asistente'];
+
+/**
+ * Separa las pestañas visibles entre barra inferior móvil (máximo 4 accesos directos)
+ * y cajón ("Menú") para el resto de opciones, evitando saturar pantallas estrechas.
+ */
+export function partitionMobileTabs<T extends { id: TabId }>(
+  tabs: readonly T[],
+  pinnedIds: readonly TabId[] = MOBILE_PINNED_TAB_IDS,
+): { primary: T[]; drawer: T[] } {
+  const pinnedSet = new Set(pinnedIds);
+  const primary = tabs.filter((t) => pinnedSet.has(t.id)).slice(0, 4);
+  const primaryIds = new Set(primary.map((t) => t.id));
+  const drawer = tabs.filter((t) => !primaryIds.has(t.id));
+  return { primary, drawer };
 }
 
 // ---------- Qué partes de la configuración toca cada función ----------
@@ -147,7 +190,21 @@ export function sanitizeConfig<T extends Config>(
     take('logo');
     take('banner');
     take('categoryVisuals'); // foto o icono de cada categoría (lo puede cambiar cualquier plan)
-    out.hero = { ...out.hero, ...deepClone(next.hero), layout: out.hero.layout };
+    const nextHero = deepClone(next.hero);
+    const prevSlides = Array.isArray(prev.hero?.slides) ? prev.hero.slides : [];
+    const fallbackStyle = prev.hero?.layout === 'split' ? 'split' : 'editorial';
+    if (Array.isArray(nextHero.slides)) {
+      nextHero.slides = nextHero.slides.slice(0, 5).map((s, i) => {
+        const prevSlide = prevSlides[i];
+        return {
+          ...s,
+          style: prevSlide?.style ?? fallbackStyle,
+          ...(prevSlide?.tone !== undefined ? { tone: prevSlide.tone } : { tone: 'auto' }),
+          ...(prevSlide?.bgColor ? { bgColor: prevSlide.bgColor } : { bgColor: undefined }),
+        };
+      });
+    }
+    out.hero = { ...out.hero, ...nextHero, layout: out.hero.layout };
     out.theme = { ...out.theme, accent: next.theme.accent };
     // Básico: puede ocultar (o volver a mostrar) Novedades y Ofertas, pero no elegir otras colecciones.
     out.home = { ...out.home, news: !!next.home?.news, offers: !!next.home?.offers };
@@ -173,6 +230,10 @@ export function sanitizeConfig<T extends Config>(
     take('seo');
     take('pagesSeo');
     take('inventory');
+  }
+
+  if (can(session, plan, 'settings') || can(session, plan, 'catalog_edit')) {
+    out.merchandising = normalizeMerchandising(next.merchandising);
   }
 
   if (can(session, plan, 'assistant')) take('assistant');

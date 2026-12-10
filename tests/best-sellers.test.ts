@@ -68,33 +68,48 @@ test('attachSoldCounts asigna ventas agregadas a los productos y sortByBestSelli
   assert.equal(enriched[2]!.soldCount, 0);
 });
 
-test('el catálogo por defecto y demoStorefront ordenan productos de más vendidos a menos vendidos', () => {
+test('el catálogo por defecto usa «Recomendados» equilibrado y conserva la estrategia de más vendidos', () => {
   assert.equal(SORT_OPTIONS[0]?.id, 'featured');
-  assert.equal(SORT_OPTIONS[0]?.label, 'Más vendidos');
+  assert.equal(SORT_OPTIONS[0]?.label, 'Recomendados');
 
   const store = demoStorefront();
-  for (let i = 1; i < store.products.length; i += 1) {
-    assert.ok(
-      (store.products[i - 1]!.soldCount ?? 0) >= (store.products[i]!.soldCount ?? 0),
-      `El producto ${store.products[i - 1]!.id} debe tener >= ventas que ${store.products[i]!.id}`,
-    );
+  assert.equal(store.config.merchandising?.defaultStrategy, 'balanced');
+  // Los productos agotados van al final por defecto
+  const firstOutIdx = store.products.findIndex((p) => !p.inStock);
+  if (firstOutIdx !== -1) {
+    assert.ok(store.products.slice(firstOutIdx).every((p) => !p.inStock));
   }
-  assert.equal(store.products[0]!.id, 'camiseta-basica');
+
+  // El estante equilibrado no esconde las novedades recientes detrás de productos antiguos
+  const velaIdx = store.products.findIndex((p) => p.id === 'vela-soja');
+  assert.ok(velaIdx !== -1 && velaIdx < 5, 'Una novedad reciente debe aparecer en las primeras posiciones');
 
   const shuffled = [...store.products].reverse();
-  const filtered = filterProducts(shuffled, store.categories, DEFAULT_FILTERS);
-  assert.deepEqual(
-    filtered.map((p) => p.id),
-    store.products.map((p) => p.id),
+  const filtered = filterProducts(shuffled, store.categories, DEFAULT_FILTERS, store.config.merchandising);
+  const byBestSellers = filterProducts(
+    shuffled,
+    store.categories,
+    DEFAULT_FILTERS,
+    { ...store.config.merchandising, defaultStrategy: 'best-sellers' },
   );
+  assert.equal(byBestSellers[0]!.id, 'camiseta-basica');
+  assert.equal(filtered.length, store.products.length);
 
-  // Colección automática de Ofertas también conserva el orden de más vendidos a menos vendidos
+  // Colección automática de Ofertas respeta su regla o la estrategia general de la tienda
   const offers = resolveCollections(store).find((c) => c.slug === 'ofertas')!;
-  for (let i = 1; i < offers.items.length; i += 1) {
-    assert.ok((offers.items[i - 1]!.soldCount ?? 0) >= (offers.items[i]!.soldCount ?? 0));
+  assert.ok(offers.items.length > 0);
+  const offersBestSellers = resolveCollections({
+    ...store,
+    config: {
+      ...store.config,
+      merchandising: { ...store.config.merchandising!, defaultStrategy: 'best-sellers' },
+    },
+  }).find((c) => c.slug === 'ofertas')!;
+  for (let i = 1; i < offersBestSellers.items.length; i += 1) {
+    assert.ok((offersBestSellers.items[i - 1]!.soldCount ?? 0) >= (offersBestSellers.items[i]!.soldCount ?? 0));
   }
 
-  // Alias de URL para orden por más vendidos
+  // Alias de URL para orden destacado/recomendado
   assert.equal(filtersFromParams(new URLSearchParams('orden=best-selling'), store.categories).sort, 'featured');
   assert.equal(filtersFromParams(new URLSearchParams('orden=mas-vendidos'), store.categories).sort, 'featured');
 });

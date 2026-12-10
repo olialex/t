@@ -2,7 +2,8 @@ import type { Storefront } from '../../types.ts';
 import { demoStorefront } from './demo.ts';
 import { categoryFromRow, collectionFromRow, configFromRows, productFromRow, type RateInfo } from './db-map.ts';
 import { toStorefrontProduct } from '../products-admin.ts';
-import { aggregateSoldCounts, attachSoldCounts, sortByBestSelling, type OrderSalesRecord } from '../best-sellers.ts';
+import { aggregateSoldCounts, attachSoldCounts, type OrderSalesRecord } from '../best-sellers.ts';
+import { sortProductsByStrategyStable } from '../merchandising.ts';
 import { usedLibSlugs } from '../svg.ts';
 import { readEnv } from '../env.ts';
 
@@ -89,20 +90,28 @@ export async function fetchStorefront(slug: string): Promise<Storefront | null> 
     const r = Array.isArray(rate.data) ? rate.data[0] : rate.data;
     const rateInfo: RateInfo | null = r ? { rate: r.rate == null ? null : Number(r.rate), origin: r.origin, date: r.rate_date } : null;
 
+    const config = configFromRows({ slug, tenantName: String(tenant.name ?? ''), settings: settings.data, rate: rateInfo, defaults: demoStorefront(slug).config });
+    // El asistente es del plan premium (pro / max): si la tienda bajó de plan, deja de mostrarse aunque quedara activado.
+    if (!['pro', 'max'].includes(String(tenant.plan))) config.assistant = { ...config.assistant, enabled: false };
+
     const mappedProducts = (prods as Row[]).map((row) => {
       const p = productFromRow(row, url);
       // Texto alternativo de las fotos: el del comerciante o, si falta, el nombre del producto.
       return toStorefrontProduct({ ...p, images: p.images.map((i) => ({ ...i, alt: i.alt || p.name })) });
     });
-    const products = sortByBestSelling(attachSoldCounts(mappedProducts, soldCounts));
+    const products = sortProductsByStrategyStable(attachSoldCounts(mappedProducts, soldCounts), {
+      merchandising: config.merchandising,
+    });
     const visible = new Set(products.map((p) => p.id));
-    const collections = ((cols.data ?? []) as Row[]).map((c) =>
-      collectionFromRow(c, (links as Row[]).filter((l) => l.collection_id === c.id && visible.has(String(l.product_id))).map((l) => String(l.product_id))),
-    );
-
-    const config = configFromRows({ slug, tenantName: String(tenant.name ?? ''), settings: settings.data, rate: rateInfo, defaults: demoStorefront(slug).config });
-    // El asistente es del plan premium (pro / max): si la tienda bajó de plan, deja de mostrarse aunque quedara activado.
-    if (!['pro', 'max'].includes(String(tenant.plan))) config.assistant = { ...config.assistant, enabled: false };
+    const collections = ((cols.data ?? []) as Row[]).map((c) => {
+      const col = collectionFromRow(
+        c,
+        (links as Row[]).filter((l) => l.collection_id === c.id && visible.has(String(l.product_id))).map((l) => String(l.product_id)),
+      );
+      const rule = config.merchandising?.collectionRules?.[col.id];
+      if (rule) col.merchandising = rule;
+      return col;
+    });
 
     const categories = ((cats.data ?? []) as Row[]).map(categoryFromRow);
 
@@ -111,7 +120,6 @@ export async function fetchStorefront(slug: string): Promise<Storefront | null> 
       ...Object.values(config.categoryVisuals ?? {}).map((v) => v.icon),
       ...config.highlights.map((h) => h.icon),
       ...(config.about.socials ?? []).map((s) => s.network),
-      ...(config.footer.socials ?? []).map((s) => s.network),
     ]);
     const fontIds = [...new Set([config.theme.headingFont, config.theme.bodyFont].filter((id): id is string => !!id && !id.startsWith('system-')))];
     const [iconsRes, fontsRes] = await Promise.all([

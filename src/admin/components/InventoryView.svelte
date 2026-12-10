@@ -10,6 +10,7 @@
     type InvRow, type StockState,
   } from '../../lib/inventory.ts';
   import { parseStock } from '../../lib/products-admin.ts';
+  import { matchesWords, queryWords } from '../../lib/filters.ts';
   import { allowed, config, notify, orders, patchProducts, products } from '../state.ts';
 
   const PAGE = 50;
@@ -34,15 +35,15 @@
   const canStock = $derived($allowed('products'));
   const urgent = $derived(report.counts.out + report.counts.critical);
 
-  const list = $derived(
-    report.rows.filter((r) => {
+  const list = $derived.by(() => {
+    const words = queryWords(query);
+    return report.rows.filter((r) => {
       if (abc && r.abc !== abc) return false;
       if (filter === 'urgent' && r.state !== 'out' && r.state !== 'critical') return false;
       if (filter !== 'all' && filter !== 'urgent' && r.state !== filter) return false;
-      const q = query.trim().toLowerCase();
-      return !q || r.name.toLowerCase().includes(q) || (r.sku ?? '').toLowerCase().includes(q);
-    }),
-  );
+      return matchesWords(words, [r.name, r.sku]);
+    });
+  });
   const visible = $derived(list.slice(0, shown));
   const toBuy = $derived(report.rows.filter((r) => r.suggested > 0).length);
   const todays = $derived(cycleCountList(report.rows, today, CYCLE_COUNT_SIZE));
@@ -92,7 +93,8 @@
 
 <div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">
   <div>
-    <p class="muted small" style="margin:0">Ventas de los últimos {report.windowDays} días. Lo disponible = stock − pedidos abiertos por entregar.</p>
+    <h1 style="margin:0">Inventario</h1>
+    <p class="muted small" style="margin:4px 0 0">Ventas de los últimos {report.windowDays} días. Lo disponible = stock − pedidos abiertos por entregar.</p>
   </div>
   <div class="pill-tabs" role="group" aria-label="Vista">
     <button type="button" class="pill" aria-pressed={view === 'tabla'} onclick={() => (view = 'tabla')}>Semáforo</button>

@@ -41,7 +41,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 function rowFromDraft(draft: SavePayload['draft'], at: number, position: number): AdminProduct {
   const { id, slug, ...rest } = draft;
-  return {
+  const row = {
     ...(deepClone(rest) as Omit<ProductDraft, 'id' | 'slug'>),
     id,
     slug,
@@ -50,6 +50,9 @@ function rowFromDraft(draft: SavePayload['draft'], at: number, position: number)
     updatedAt: iso(at),
     createdAt: iso(at),
   } as AdminProduct;
+  if (!row.compareAtPrice || row.compareAtPrice <= row.price) delete row.offerEndsAt;
+  if (!row.offerEndsAt) delete row.offerEndsAt;
+  return row;
 }
 
 /** Productos como se ven: servidor + cambios pendientes, aplicados en el orden en que se hicieron. */
@@ -77,7 +80,8 @@ export function overlayProducts(base: AdminProduct[], pending: QueuedAction[]): 
           next.previousSlugs = [...new Set([...(cur.previousSlugs ?? []), cur.slug])].filter((s) => s !== slug);
         }
         // Un campo opcional vacío del editor ('' o undefined) no debe quedar como texto vacío.
-        for (const k of ['subtitle', 'description', 'sku', 'badge'] as const) if (!next[k]) delete next[k];
+        for (const k of ['subtitle', 'description', 'sku', 'badge', 'offerEndsAt'] as const) if (!next[k]) delete next[k];
+        if (!next.compareAtPrice || next.compareAtPrice <= next.price) delete next.offerEndsAt;
         list = list.map((p, idx) => (idx === i ? next : p));
       }
     } else if (a.kind === 'product.delete') {

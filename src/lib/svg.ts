@@ -6,6 +6,8 @@
  * El resultado siempre empieza con `<svg viewBox="…">` y no trae tamaño fijo: el tamaño lo pone quien lo dibuja.
  */
 
+import { slugifyText } from './filters.ts';
+
 export const MAX_SVG_BYTES = 20_000;
 
 /** Icono de la biblioteca de la plataforma. */
@@ -142,11 +144,7 @@ export function sanitizeSvg(input: unknown): SvgResult {
 
 /** "Mi Icono Bonito.svg" → "mi-icono-bonito" (identificador estable, sin acentos). */
 export function iconSlug(name: string): string {
-  return String(name)
-    .replace(/\.svg$/i, '')
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
-    .slice(0, 40);
+  return slugifyText(String(name).replace(/\.svg$/i, ''), 40);
 }
 
 /** Prefijo con el que se guarda un icono de la biblioteca en la configuración: "lib:mi-icono". */

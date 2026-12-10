@@ -1,21 +1,19 @@
 import type { APIRoute } from 'astro';
 import { handleProductPhoto } from '../../lib/server/photo-api.ts';
 import { createPhotoDb } from '../../lib/server/supabase-admin.ts';
-import { extractProductFromPhotos, whitenProductPhoto } from '../../lib/server/gemini-client.ts';
+import { extractProductFromPhotos } from '../../lib/server/gemini-client.ts';
 import { resolveGeminiModel } from '../../lib/ai/gemini.ts';
 import { allEnv, readEnv } from '../../lib/env.ts';
 import { apiJson, readJsonBody } from '../../lib/server/http.ts';
 
 /**
  * PRODUCTO DESDE FOTOS (Gemini). Solo el dueño, solo con plan de IA, con cupo mensual.
- *  - Lee etiqueta/producto y devuelve datos para rellenar el editor (nada se publica solo).
- *  - Plan «pro» de IA: además deja la foto principal en fondo blanco.
- * Claves: GEMINI_API_KEY (obligatoria). Opcionales: GEMINI_MODEL (lectura), GEMINI_IMAGE_MODEL (foto; por defecto gemini-2.5-flash-image).
+ * Analiza las fotos y/o datos cargados y devuelve campos listos para completar el editor (nada se publica solo).
+ * Claves: GEMINI_API_KEY (obligatoria). Opcional: GEMINI_MODEL.
  */
 export const prerender = false;
 
 const MAX_BODY = 7_000_000; // 3 fotos de ~1,5 MB en base64 + margen
-const DEFAULT_IMAGE_MODEL = 'gemini-2.5-flash-image';
 
 export const POST: APIRoute = async ({ request, locals }) => {
   const e = allEnv(locals);
@@ -31,13 +29,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (!parsed.ok) return parsed.response;
 
   const model = resolveGeminiModel(e.GEMINI_MODEL);
-  const imageModel = (e.GEMINI_IMAGE_MODEL ?? '').trim() || DEFAULT_IMAGE_MODEL;
   try {
     const result = await handleProductPhoto(
       createPhotoDb(url, serviceKey),
       {
         extract: async (prompt, photos) => (await extractProductFromPhotos({ apiKey, model, prompt, photos })).text,
-        whiten: (prompt, photo) => whitenProductPhoto({ apiKey, model: imageModel, prompt, photo }),
       },
       request.headers.get('authorization'),
       parsed.data,

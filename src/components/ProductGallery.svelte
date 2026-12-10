@@ -1,10 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
-  import { revealArrows } from '../lib/reveal-arrows.ts';
   import type { Img } from '../types.ts';
-  import { uniqueGallery } from '../lib/product-presentation.ts';
-  import { clampSlideIndex, nearestSlideIndex } from '../lib/slider.ts';
+  import { uniqueGallery, type ProductBadge } from '../lib/product-presentation.ts';
+  import { createCarouselController } from '../lib/slider.ts';
 
   /** Galería deslizable (gestos táctiles en móvil + miniaturas debajo en escritorio). */
   let {
@@ -13,91 +12,48 @@
     badge,
     discount = null,
     inStock = true,
+    autoBadge = null,
   }: {
     images: Img[];
     name: string;
     badge?: string;
     discount?: number | null;
     inStock?: boolean;
+    autoBadge?: ProductBadge | null;
   } = $props();
 
   let slide = $state(0);
   let track: HTMLDivElement | undefined = $state();
-  let lockedTarget: number | null = null;
-  let lockTimer: number | undefined;
 
   const gallery = $derived(uniqueGallery(images));
   const total = $derived(gallery.length);
 
-  onMount(() => () => window.clearTimeout(lockTimer));
+  const carousel = createCarouselController({
+    slideSelector: ':scope > .carousel-slide',
+    wrap: true,
+    getTotal: () => total,
+    getIndex: () => slide,
+    setIndex: (next) => {
+      slide = next;
+    },
+  });
 
-  function slideOffsets(): number[] {
-    if (!track) return [];
-    return Array.from(track.querySelectorAll<HTMLElement>(':scope > .carousel-slide')).map((el) => el.offsetLeft);
-  }
-
-  function onScroll() {
-    if (!track || track.clientWidth <= 0) return;
-    const offsets = slideOffsets();
-    if (!offsets.length) return;
-    if (lockedTarget !== null) {
-      const targetLeft = offsets[lockedTarget] ?? lockedTarget * track.clientWidth;
-      if (Math.abs(track.scrollLeft - targetLeft) <= 2) {
-        lockedTarget = null;
-        window.clearTimeout(lockTimer);
-      }
-      return;
-    }
-    const next = nearestSlideIndex(track.scrollLeft, offsets);
-    if (next !== slide && next >= 0 && next < total) slide = next;
-  }
-
-  function onScrollEnd() {
-    lockedTarget = null;
-    window.clearTimeout(lockTimer);
-    onScroll();
-  }
-
-  function goToSlide(index: number) {
-    if (total <= 1) return;
-    const target = clampSlideIndex(index, total, true);
-    slide = target;
-    if (!track || track.clientWidth <= 0) return;
-    const offsets = slideOffsets();
-    const left = offsets[target] ?? target * track.clientWidth;
-    lockedTarget = target;
-    window.clearTimeout(lockTimer);
-    lockTimer = window.setTimeout(() => {
-      lockedTarget = null;
-    }, 650);
-    track.scrollTo({ left, behavior: 'smooth' });
-  }
-
-  function onViewportKeyDown(event: KeyboardEvent) {
-    if (total <= 1) return;
-    if (event.key === 'ArrowRight') {
-      event.preventDefault();
-      goToSlide(slide + 1);
-    } else if (event.key === 'ArrowLeft') {
-      event.preventDefault();
-      goToSlide(slide - 1);
-    }
-  }
+  $effect(() => carousel.attach(track));
+  onMount(() => carousel.destroy);
 </script>
 
 <div class="pdp-gallery" class:has-thumbs={total > 1}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div
     class="pm-viewport pdp-viewport"
-    use:revealArrows
     role="group"
     aria-roledescription="carrusel"
     aria-label={`Fotos de ${name}`}
     tabindex={total > 1 ? 0 : undefined}
-    onkeydown={onViewportKeyDown}
+    onkeydown={carousel.onKeyDown}
   >
     {#if total > 0}
-      <div class="carousel-track" bind:this={track} onscroll={onScroll} onscrollend={onScrollEnd}>
+      <div class="carousel-track" bind:this={track} onscroll={carousel.onScroll} onscrollend={carousel.onScrollEnd}>
         {#each gallery as photo, i (`${i}:${photo.src}`)}
           <div class="carousel-slide">
             <img
@@ -118,20 +74,30 @@
       </div>
     {/if}
 
-    {#if !inStock}
+    {#if autoBadge}
+      <span
+        class="chip"
+        class:chip--muted={autoBadge.kind === 'out'}
+        class:chip--sale={autoBadge.kind === 'sale'}
+        class:chip--new={autoBadge.kind === 'new'}
+        class:chip--popular={autoBadge.kind === 'popular'}
+      >
+        {autoBadge.label}
+      </span>
+    {:else if !inStock}
       <span class="chip chip--muted">Agotado</span>
     {:else if discount}
-      <span class="chip chip--sale">-{discount}%</span>
+      <span class="chip chip--sale">Oferta</span>
     {:else if badge}
       <span class="chip">{badge}</span>
     {/if}
 
     {#if total > 1}
       <span class="carousel-counter" aria-hidden="true">{slide + 1} / {total}</span>
-      <button type="button" class="nav-btn nav-btn--prev" aria-label="Foto anterior" onclick={() => goToSlide(slide - 1)}>
+      <button type="button" class="nav-btn nav-btn--prev" aria-label="Foto anterior" onclick={() => carousel.goTo(slide - 1)}>
         <Icon name="left" size={16} />
       </button>
-      <button type="button" class="nav-btn nav-btn--next" aria-label="Foto siguiente" onclick={() => goToSlide(slide + 1)}>
+      <button type="button" class="nav-btn nav-btn--next" aria-label="Foto siguiente" onclick={() => carousel.goTo(slide + 1)}>
         <Icon name="right" size={16} />
       </button>
       <div class="carousel-dots" role="tablist" aria-label="Elegir foto">
@@ -141,7 +107,7 @@
             class="carousel-dot"
             aria-label={`Foto ${i + 1} de ${total}`}
             aria-current={i === slide ? 'true' : undefined}
-            onclick={() => goToSlide(i)}
+            onclick={() => carousel.goTo(i)}
           ></button>
         {/each}
       </div>
@@ -156,7 +122,7 @@
           class="thumb"
           aria-label={`Ver foto ${i + 1} de ${total}`}
           aria-current={i === slide ? 'true' : undefined}
-          onclick={() => goToSlide(i)}
+          onclick={() => carousel.goTo(i)}
         >
           <img src={photo.thumb ?? photo.src} alt="" width="64" height="64" loading="lazy" decoding="async" />
         </button>
