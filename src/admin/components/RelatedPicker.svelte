@@ -1,6 +1,6 @@
 <script lang="ts">
   import Tip from './Tip.svelte';
-  /** «Se vende bien con…»: elige a mano los productos que se ofrecen juntos en la ficha (ej. teléfono → funda). */
+  /** Combos: elige a mano los productos que se ofrecen juntos en la ficha (ej. teléfono → funda). */
   import { products } from '../state.ts';
   import { MAX_RELATED } from '../../lib/combo.ts';
   import Icon from '../../components/Icon.svelte';

@@ -11,7 +11,7 @@
     MAX_PHOTOS, dedupeAddedImages, dedupeFiles, fileSignature, hasCurrentContext, mergeIntoDraft,
     type CurrentProductContext, type DraftPatch, type PhotoInput,
   } from '../../lib/ai/product-photo.ts';
-  import { fileDigest, isDigestInUse, rememberDigest } from '../../lib/image-registry.ts';
+  import { fileDigest, findUploaded, isDigestInUse, rememberDigest } from '../../lib/image-registry.ts';
   import { categories, notify, repo } from '../state.ts';
   import type { Img } from '../../types.ts';
 
@@ -245,8 +245,10 @@
           const digest = await fileDigest(f);
           // Misma foto que ya está en el producto (subida antes por «Añadir fotos» o por esta IA): no se sube otra vez.
           if (isDigestInUse(digest, [...images, ...added])) continue;
-          const img = await upload(f, alt, n++, alt);
-          rememberDigest(img.src, digest);
+          // Si esta foto ya estuvo en el bucket (producto no guardado, otra sesión…), se reutiliza su URL: no se sube de nuevo.
+          const prev = findUploaded(digest);
+          const img: Img = prev ? { src: prev.src, alt, ...(prev.thumb ? { thumb: prev.thumb } : {}) } : await upload(f, alt, n++, alt);
+          rememberDigest(img.src, digest, img.thumb);
           added.push(img);
         }
         const uniqueAdded = dedupeAddedImages(images, added);
@@ -380,7 +382,7 @@
           maxlength="300"
           bind:value={hint}
           placeholder={current.name.trim()
-            ? 'Ej: tallas S-L, material impermeable'
+            ? 'Ej: colores disponibles, material impermeable'
             : 'Ej: camisa de lino beige, corte regular'}
           disabled={busy}
         />

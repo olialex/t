@@ -133,6 +133,9 @@ test('product-presentation: uniqueGallery filtra vacíos y duplicados sin perder
   assert.deepEqual(out.map((i) => i.src), ['https://img/a.webp', 'https://img/b.webp']);
   assert.equal(out[0]!.thumb, 'https://img/a_t.webp');
   assert.deepEqual(uniqueGallery([], { src: '', alt: '' }), []);
+  // Regresión: la miniatura de portada (otra URL de la misma foto) no debe contarse como 2.ª foto
+  assert.equal(uniqueGallery([{ src: 'https://img/full.webp', alt: 'A' }], { src: 'https://img/full-thumb.webp', alt: 'A' }).length, 1);
+  assert.equal(uniqueGallery([], { src: 'https://img/solo-thumb.webp', alt: 'A' }).length, 1);
 });
 
 test('product-presentation: discountPercent, previewSummary y parseDescriptionSections', () => {

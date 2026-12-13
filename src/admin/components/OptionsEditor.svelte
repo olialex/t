@@ -18,7 +18,7 @@
   // Tipo elegido por la persona (si no, se deduce: con algún color = «Colores»). Así una opción de colores sin colores sigue siendo de colores.
   let colorOn = $state<Record<number, boolean>>({});
 
-  const NAME_HINTS = ['Talla', 'Color', 'Sabor', 'Capacidad', 'Material', 'Tamaño', 'Modelo'];
+  const NAME_HINTS = ['Color', 'Tamaño', 'Sabor', 'Modelo', 'Material', 'Capacidad', 'Talla'];
 
   function patch(i: number, next: ProductOption) { options = options.map((o, k) => (k === i ? next : o)); }
   function setValues(i: number, values: ProductOption['values']) { patch(i, { ...options[i]!, values }); }
@@ -61,7 +61,7 @@
         <div class="oe-name">
           <label class="sr-only" for={`oe-name-${i}`}>Nombre de la opción {i + 1}</label>
           <input id={`oe-name-${i}`} type="text" list="opt-name-hints" value={opt.name} maxlength="40"
-            oninput={(e) => patch(i, { ...options[i]!, name: e.currentTarget.value })} placeholder="Ej: Talla, Color…" />
+            oninput={(e) => patch(i, { ...options[i]!, name: e.currentTarget.value })} placeholder="Ej: Color, Sabor, Tamaño…" />
         </div>
         <div class="oe-seg" role="group" aria-label="Tipo de opción">
           <button type="button" aria-pressed={!colorMode} onclick={() => { colorOn[i] = false; if (colorMode) patch(i, setColorMode(opt, false)); }}>Texto</button>

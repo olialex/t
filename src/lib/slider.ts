@@ -2,8 +2,7 @@
  * Lógica pura de slider por grupos para colecciones y cálculo de índice activo.
  *  - Escritorio (>= 860 px): grupos de 4 elementos por slide.
  *  - Móvil (< 860 px): grupos de 2 elementos por slide.
- *  - Máximo 5 slides; en el último slide, el último espacio se reemplaza por la card/botón «Ver más»
- *    (sin slide adicional al final) y se descartan los productos sobrantes que no completen grupo.
+ *  - Máximo 5 slides; si no caben todos, el último espacio es la card «Ver más».
  */
 
 export const SLIDER_DESKTOP_BREAKPOINT = 860;
@@ -37,55 +36,67 @@ export function chunkCompleteSlides<T>(
   return slides;
 }
 
+export interface CollectionPlan<T> {
+  slides: CollectionSlideCell<T>[][];
+  /** ¿Hay más productos que no caben? (se muestra el enlace de la cabecera; la tarjeta «Ver más» solo sale al pasar el tope). */
+  hasMore: boolean;
+}
+
 /**
  * Arma los slides de una colección para el inicio:
- *  - Si todos los productos caben en <= `maxSlides` y la cantidad es par (o solo hay 1), se muestran
- *    completos sin tarjeta «Ver más».
- *  - Si la cantidad es impar (>= 3) dentro del límite, oculta los últimos 2 productos y coloca «Ver más»
- *    al final para mantener grupos pares.
- *  - Si supera el máximo de espacios (`maxSlides * groupSize`), corta en `maxSlots - 1` productos + «Ver más».
+ *  - Cada slide tiene un número PAR de espacios (4 en escritorio, 2 en móvil) y hay 5 slides como máximo.
+ *  - Si todos los productos caben en esos slides, se muestran TODOS y no hay «Ver más».
+ *    Con 3 productos en escritorio van los 3 en el primer slide.
+ *  - Excepción: si el último slide quedaría con solo 1 o 2 productos (en escritorio, con más de un slide),
+ *    esos sobrantes no se muestran y solo queda el enlace de la cabecera.
+ *  - Si hay más de 5 slides de productos, el último espacio pasa a ser la tarjeta «Ver más».
  */
+export function planCollectionSlides<T>(
+  items: readonly T[],
+  groupSize: number,
+  maxSlides: number = SLIDER_MAX_SLIDES,
+  totalCount?: number,
+): CollectionPlan<T> {
+  if (!items.length || !Number.isFinite(groupSize) || groupSize < 1 || !Number.isFinite(maxSlides) || maxSlides < 1) {
+    return { slides: [], hasMore: false };
+  }
+  const size = Math.floor(groupSize);
+  const maxSlots = Math.floor(maxSlides) * size;
+  const total = typeof totalCount === 'number' && totalCount > items.length ? totalCount : items.length;
+
+  let shown = items.length;
+  let moreCard = false;
+  let hasMore = total > items.length;
+
+  if (total > maxSlots) {
+    shown = Math.min(items.length, Math.max(0, maxSlots - 1));
+    moreCard = true;
+    hasMore = true;
+  } else if (total > size) {
+    const leftover = total % size;
+    if (size > 2 && (leftover === 1 || leftover === 2)) {
+      shown = Math.min(items.length, total - leftover);
+      hasMore = true;
+    }
+  }
+
+  const cells: CollectionSlideCell<T>[] = items
+    .slice(0, shown)
+    .map((product): CollectionSlideCell<T> => ({ kind: 'product', product }));
+  if (moreCard) cells.push({ kind: 'more' });
+
+  const slides: CollectionSlideCell<T>[][] = [];
+  for (let i = 0; i < cells.length; i += size) slides.push(cells.slice(i, i + size));
+  return { slides, hasMore };
+}
+
 export function buildCollectionSlides<T>(
   items: readonly T[],
   groupSize: number,
   maxSlides: number = SLIDER_MAX_SLIDES,
   totalCount?: number,
 ): CollectionSlideCell<T>[][] {
-  if (!items.length || !Number.isFinite(groupSize) || groupSize < 1 || !Number.isFinite(maxSlides) || maxSlides < 1) {
-    return [];
-  }
-  const size = Math.floor(groupSize);
-  const limit = Math.floor(maxSlides);
-  const maxSlots = limit * size;
-  const effectiveTotal = typeof totalCount === 'number' && totalCount > items.length ? totalCount : items.length;
-
-  let productCount = items.length;
-  let includeMore = false;
-
-  if (effectiveTotal > maxSlots) {
-    productCount = Math.min(items.length, Math.max(0, maxSlots - 1));
-    includeMore = true;
-  } else if (effectiveTotal === 1) {
-    productCount = 1;
-    includeMore = false;
-  } else if (effectiveTotal % 2 === 0) {
-    productCount = items.length;
-    includeMore = false;
-  } else {
-    productCount = Math.max(1, items.length - 2);
-    includeMore = true;
-  }
-
-  const cells: CollectionSlideCell<T>[] = items
-    .slice(0, productCount)
-    .map((product): CollectionSlideCell<T> => ({ kind: 'product', product }));
-  if (includeMore) cells.push({ kind: 'more' });
-
-  const slides: CollectionSlideCell<T>[][] = [];
-  for (let i = 0; i < cells.length; i += size) {
-    slides.push(cells.slice(i, i + size));
-  }
-  return slides;
+  return planCollectionSlides(items, groupSize, maxSlides, totalCount).slides;
 }
 
 export function clampSlideIndex(index: number, total: number, wrap = false): number {

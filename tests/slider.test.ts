@@ -6,6 +6,7 @@ import {
   SLIDER_MAX_SLIDES,
   SLIDER_MOBILE_SIZE,
   buildCollectionSlides,
+  planCollectionSlides,
   chunkCompleteSlides,
   clampSlideIndex,
   createCarouselController,
@@ -41,88 +42,34 @@ test('chunkCompleteSlides descarta grupos incompletos (ej. 9 productos)', () => 
   ]);
 });
 
-test('buildCollectionSlides muestra completos en pares, oculta últimos 2 en impares y respeta tope de 5 slides', () => {
-  // N par dentro del tope -> sin «Ver más»
-  const two = [1, 2];
-  assert.deepEqual(
-    buildCollectionSlides(two, 4).map((row) => row.map((c) => (c.kind === 'more' ? 'MORE' : c.product))),
-    [[1, 2]],
-  );
-  assert.deepEqual(
-    buildCollectionSlides(two, 2).map((row) => row.map((c) => (c.kind === 'more' ? 'MORE' : c.product))),
-    [[1, 2]],
-  );
-
-  const four = [1, 2, 3, 4];
-  assert.deepEqual(
-    buildCollectionSlides(four, 4).map((row) => row.map((c) => (c.kind === 'more' ? 'MORE' : c.product))),
-    [[1, 2, 3, 4]],
-  );
-  assert.deepEqual(
-    buildCollectionSlides(four, 2).map((row) => row.map((c) => (c.kind === 'more' ? 'MORE' : c.product))),
-    [[1, 2], [3, 4]],
-  );
-
-  const eight = [1, 2, 3, 4, 5, 6, 7, 8];
-  assert.deepEqual(
-    buildCollectionSlides(eight, 4).map((row) => row.map((c) => (c.kind === 'more' ? 'MORE' : c.product))),
-    [[1, 2, 3, 4], [5, 6, 7, 8]],
-  );
-
-  // N = 1 -> muestra ese producto sin «Ver más»
-  assert.deepEqual(
-    buildCollectionSlides([1], 4).map((row) => row.map((c) => (c.kind === 'more' ? 'MORE' : c.product))),
-    [[1]],
-  );
-
-  // N impar (>= 3) -> oculta los últimos 2 productos y añade «Ver más»
-  const three = [1, 2, 3];
-  assert.deepEqual(
-    buildCollectionSlides(three, 4).map((row) => row.map((c) => (c.kind === 'more' ? 'MORE' : c.product))),
-    [[1, 'MORE']],
-  );
-  assert.deepEqual(
-    buildCollectionSlides(three, 2).map((row) => row.map((c) => (c.kind === 'more' ? 'MORE' : c.product))),
-    [[1, 'MORE']],
-  );
-
-  const five = [1, 2, 3, 4, 5];
-  assert.deepEqual(
-    buildCollectionSlides(five, 4).map((row) => row.map((c) => (c.kind === 'more' ? 'MORE' : c.product))),
-    [[1, 2, 3, 'MORE']],
-  );
-  assert.deepEqual(
-    buildCollectionSlides(five, 2).map((row) => row.map((c) => (c.kind === 'more' ? 'MORE' : c.product))),
-    [[1, 2], [3, 'MORE']],
-  );
-
-  const nine = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-  assert.deepEqual(
-    buildCollectionSlides(nine, 4).map((row) => row.map((c) => (c.kind === 'more' ? 'MORE' : c.product))),
-    [[1, 2, 3, 4], [5, 6, 7, 'MORE']],
-  );
-
-  // Tope de 5 slides: 30 productos -> máx. 5 slides (19 + MORE en escritorio, 9 + MORE en móvil)
-  const thirty = Array.from({ length: 30 }, (_, i) => i + 1);
-  const desktopCap = buildCollectionSlides(thirty, 4, 5);
-  assert.equal(desktopCap.length, 5);
-  assert.equal(desktopCap[4]![3]!.kind, 'more');
-  assert.equal(desktopCap.flat().filter((c) => c.kind === 'product').length, 19);
-
-  // Incluso con array recortado a 20 pero totalCount=21 -> muestra «Ver más» en slot 20
-  const twentyTrimmed = Array.from({ length: 20 }, (_, i) => i + 1);
-  const overflowWithTotal = buildCollectionSlides(twentyTrimmed, 4, 5, 21);
-  assert.equal(overflowWithTotal.length, 5);
-  assert.equal(overflowWithTotal[4]![3]!.kind, 'more');
-  assert.equal(overflowWithTotal.flat().filter((c) => c.kind === 'product').length, 19);
-
-  const mobileCap = buildCollectionSlides(thirty, 2, 5);
-  assert.equal(mobileCap.length, 5);
-  assert.equal(mobileCap[4]![1]!.kind, 'more');
-  assert.equal(mobileCap.flat().filter((c) => c.kind === 'product').length, 9);
-
-  // Vacío -> sin slides
-  assert.deepEqual(buildCollectionSlides([], 4), []);
+test('planCollectionSlides: muestra todos si caben, evita slides de 1–2 y respeta el tope de 5', () => {
+  const plan = (n: number, size: number, total?: number) => {
+    const items = Array.from({ length: n }, (_, i) => i + 1);
+    const r = planCollectionSlides(items, size, 5, total);
+    return { rows: r.slides.map((row) => row.map((c) => (c.kind === 'more' ? 'MORE' : c.product))), more: r.hasMore };
+  };
+  // Caben en un solo slide: se muestran todos (3 productos → los 3 en el primer slide), sin «Ver más».
+  assert.deepEqual(plan(1, 4), { rows: [[1]], more: false });
+  assert.deepEqual(plan(3, 4), { rows: [[1, 2, 3]], more: false });
+  assert.deepEqual(plan(4, 4), { rows: [[1, 2, 3, 4]], more: false });
+  // Varios slides completos: todos, sin «Ver más».
+  assert.deepEqual(plan(8, 4), { rows: [[1, 2, 3, 4], [5, 6, 7, 8]], more: false });
+  assert.deepEqual(plan(7, 4), { rows: [[1, 2, 3, 4], [5, 6, 7]], more: false });
+  // Último slide de 1 o 2 → no se muestra; solo queda el enlace de la cabecera.
+  assert.deepEqual(plan(5, 4), { rows: [[1, 2, 3, 4]], more: true });
+  assert.deepEqual(plan(6, 4), { rows: [[1, 2, 3, 4]], more: true });
+  assert.deepEqual(plan(10, 4), { rows: [[1, 2, 3, 4], [5, 6, 7, 8]], more: true });
+  // Móvil (2 por slide): se muestran todos.
+  assert.deepEqual(plan(3, 2), { rows: [[1, 2], [3]], more: false });
+  assert.deepEqual(plan(4, 2), { rows: [[1, 2], [3, 4]], more: false });
+  // Más de 5 slides: el último espacio es la tarjeta «Ver más».
+  const big = plan(40, 4);
+  assert.equal(big.rows.length, 5);
+  assert.deepEqual(big.rows[4], [17, 18, 19, 'MORE']);
+  assert.equal(big.more, true);
+  assert.deepEqual(plan(0, 4), { rows: [], more: false });
+  // La lista recibida puede ser parcial pero el total es mayor.
+  assert.equal(plan(4, 4, 12).more, true);
 });
 
 test('nearestSlideIndex encuentra el slide más cercano aun con separación (gap) entre slides', () => {

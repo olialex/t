@@ -55,7 +55,7 @@ const no = { basic: false, pro: false } as const;
 export const CAPABILITIES: Capability[] = [
   // ---- Tienda (todos los paquetes) ----
   { id: 'catalog', group: 'Tienda', label: 'Catálogo y pedidos por WhatsApp', tip: 'Tus clientes eligen y el pedido te llega a WhatsApp.', layer: 'brand', by: yes, enforced: 'db', feature: 'orders' },
-  { id: 'products', group: 'Tienda', label: 'Productos, fotos y variantes', tip: 'Crear y editar productos con colores, tallas y fotos.', layer: 'brand', by: yes, enforced: 'db', feature: 'products_edit' },
+  { id: 'products', group: 'Tienda', label: 'Productos, fotos y opciones', tip: 'Crear y editar productos con opciones y fotos.', layer: 'brand', by: yes, enforced: 'db', feature: 'products_edit' },
   { id: 'inventory', group: 'Tienda', label: 'Inventario y alertas de stock', tip: 'Te avisa antes de que se acabe un producto.', layer: 'ops', by: yes, enforced: 'ui', feature: 'inventory' },
   { id: 'offers', group: 'Tienda', label: 'Ofertas con fecha límite', tip: 'Precio rebajado que termina solo.', layer: 'brand', by: yes, enforced: 'db' },
   { id: 'collections', group: 'Tienda', label: 'Categorías y colecciones', tip: 'Ordena tu catálogo para que se encuentre fácil.', layer: 'brand', by: yes, enforced: 'ui', feature: 'catalog_edit' },

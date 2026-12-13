@@ -20,6 +20,8 @@
   import OptionsEditor from './OptionsEditor.svelte';
   import SpecsEditor from './SpecsEditor.svelte';
   import RelatedPicker from './RelatedPicker.svelte';
+  import { PANEL_ADVANCED } from '../../lib/simple-mode.ts';
+  import { dedupeByDigest } from '../../lib/image-registry.ts';
   import { cleanOptions, cleanSpecs } from '../../lib/product-props.ts';
   import { cleanRelated } from '../../lib/combo.ts';
   import type { DraftPatch } from '../../lib/ai/product-photo.ts';
@@ -114,7 +116,9 @@
     showErrors = true;
     if (!parsed.valid) return;
     busy = true;
-    const saved = await saveProduct(parsed.next);
+    // Red de seguridad: nunca se guarda la misma foto dos veces.
+    const next = { ...parsed.next, images: dedupeByDigest(parsed.next.images) };
+    const saved = await saveProduct(next);
     busy = false;
     if (saved) open = false;
   }
@@ -289,29 +293,33 @@
       </details>
 
       <details class="acc" bind:open={optionsOpen}>
-        <summary>Tallas y colores {#if draft.options.length}<span class="chip">{draft.options.length}</span>{/if}</summary>
+        <summary>Opciones {#if draft.options.length}<span class="chip">{draft.options.length}</span>{/if}</summary>
         <div class="acc-body"><OptionsEditor bind:options={draft.options} /></div>
       </details>
 
-      <details class="acc" bind:open={specsOpen}>
-        <summary>Propiedades {#if draft.specs.length}<span class="chip">{draft.specs.length}</span>{/if}</summary>
-        <div class="acc-body"><SpecsEditor bind:specs={draft.specs} /></div>
-      </details>
+      {#if PANEL_ADVANCED.productSpecs}
+        <details class="acc" bind:open={specsOpen}>
+          <summary>Propiedades {#if draft.specs.length}<span class="chip">{draft.specs.length}</span>{/if}</summary>
+          <div class="acc-body"><SpecsEditor bind:specs={draft.specs} /></div>
+        </details>
+      {/if}
 
       <details class="acc" bind:open={relatedOpen}>
-        <summary>Se vende bien con… {#if draft.related?.length}<span class="chip">{draft.related.length}</span>{/if}</summary>
+        <summary>Combos {#if draft.related?.length}<span class="chip">{draft.related.length}</span>{/if}</summary>
         <div class="acc-body"><RelatedPicker bind:related={draft.related} selfId={product && product !== 'new' ? product.id : ''} /></div>
       </details>
 
-      <details class="acc" bind:open={seoOpen}>
-        <summary>Google y redes (SEO)</summary>
-        <div class="acc-body">
-          <SeoFields idBase="seo-product" fileBase={draft.name || 'producto'} host={seoHost} siteName={$config?.name ?? ''}
-            value={draft.seo ?? {}} onchange={(v) => (draft.seo = cleanSeo(v))}
-            fallbackTitle={autoTitle} fallbackDescription={autoDescription} fallbackImage={draft.images[0]}
-            canSuggest={$allowed('assistant')} suggest={suggestSeo} />
-        </div>
-      </details>
+      {#if PANEL_ADVANCED.productSeo}
+        <details class="acc" bind:open={seoOpen}>
+          <summary>Google y redes (SEO)</summary>
+          <div class="acc-body">
+            <SeoFields idBase="seo-product" fileBase={draft.name || 'producto'} host={seoHost} siteName={$config?.name ?? ''}
+              value={draft.seo ?? {}} onchange={(v) => (draft.seo = cleanSeo(v))}
+              fallbackTitle={autoTitle} fallbackDescription={autoDescription} fallbackImage={draft.images[0]}
+              canSuggest={$allowed('assistant')} suggest={suggestSeo} />
+          </div>
+        </details>
+      {/if}
     </form>
   {/snippet}
   {#snippet footer(close)}

@@ -14,6 +14,7 @@
   import SaveBar from './SaveBar.svelte';
   import SeoFields from './SeoFields.svelte';
   import MerchandisingPanel from './MerchandisingPanel.svelte';
+  import { PANEL_ADVANCED, visibleSettingsSections } from '../../lib/simple-mode.ts';
   import Tip from './Tip.svelte';
   import PlanCard from './PlanCard.svelte';
   import { packageOf } from '../../lib/service.ts';
@@ -154,7 +155,7 @@
 </script>
 
 <nav class="jump" aria-label="Ir a una sección">
-  {#each SECTIONS as [id, label] (id)}
+  {#each visibleSettingsSections(SECTIONS) as [id, label] (id)}
     <button type="button" class="pill" onclick={() => jump(id)}>{label}</button>
   {/each}
 </nav>
@@ -235,6 +236,7 @@
   </details>
 </div>
 
+{#if PANEL_ADVANCED.siteSeo}
 <div class="page-col">
   <details class="acc" id="s-seo">
     <summary>Google y redes <span class="muted small">(SEO)</span></summary>
@@ -276,7 +278,9 @@
     </div>
   </details>
 </div>
+{/if}
 
+{#if PANEL_ADVANCED.merchandising}
 <div class="page-col">
   <MerchandisingPanel
     value={draft.merchandising}
@@ -284,6 +288,7 @@
     onchange={(next) => (draft.merchandising = next)}
   />
 </div>
+{/if}
 
 <div class="page-col">
   <details class="acc" id="s-plan">

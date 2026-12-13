@@ -23,7 +23,7 @@
   } = $props();
 
   const href = $derived(makeUrls(base).product(product.slug));
-  const primary = $derived(uniqueGallery(product.gallery, product.image)[0]);
+  const primary = $derived(product.image?.src ? product.image : uniqueGallery(product.gallery)[0]);
   const onSale = $derived(isOnSale(product));
   const discount = $derived(discountPercent(product));
   const autoBadge = $derived(resolveProductBadge(product, { merchandising }));

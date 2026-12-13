@@ -9,7 +9,7 @@
   import {
     SLIDER_DESKTOP_BREAKPOINT,
     SLIDER_MAX_SLIDES,
-    buildCollectionSlides,
+    planCollectionSlides,
     createCarouselController,
     sliderGroupSize,
   } from '../lib/slider.ts';
@@ -18,8 +18,7 @@
    * Slider por grupos para colecciones:
    *  - Escritorio (>= 860 px): 4 espacios por slide.
    *  - Móvil (< 860 px): 2 espacios por slide.
-   *  - Si todos caben en números pares (<= 5 slides), se muestran completos sin «Ver más»;
-   *    si hay cantidad impar (>= 3) o exceden los 5 slides, se muestra la card «Ver más».
+   *  - Si todos caben en 5 slides se muestran completos y sin «Ver más» (ver planCollectionSlides).
    */
   let {
     title,
@@ -54,8 +53,9 @@
   let track: HTMLElement | undefined = $state();
 
   const groupSize = $derived(sliderGroupSize(isDesktop));
-  const slides = $derived(buildCollectionSlides(products, groupSize, SLIDER_MAX_SLIDES, count));
-  const hasMoreCard = $derived(slides.some((row) => row.some((c) => c.kind === 'more')));
+  const plan = $derived(planCollectionSlides(products, groupSize, SLIDER_MAX_SLIDES, count));
+  const slides = $derived(plan.slides);
+  const hasMoreCard = $derived(plan.hasMore);
   const totalSlides = $derived(slides.length);
   const canPrev = $derived(activeSlide > 0);
   const canNext = $derived(activeSlide < totalSlides - 1);

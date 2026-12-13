@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileDigest, isDigestInUse, pruneDigests, rememberDigest, resetDigests } from '../src/lib/image-registry.ts';
+import { claimFile, dedupeByDigest, releaseFile, fileDigest, findUploaded, isDigestInUse, pruneDigests, rememberDigest, resetDigests } from '../src/lib/image-registry.ts';
 
 const blob = (txt: string) => new Blob([txt]);
 
@@ -25,4 +25,28 @@ test('pruneDigests olvida huellas de fotos que ya no están', async () => {
   pruneDigests([{ src: 'a' }]);
   assert.equal(isDigestInUse('1', [{ src: 'a' }]), true);
   assert.equal(isDigestInUse('2', [{ src: 'b' }]), false);
+});
+
+test('findUploaded: una foto ya subida se reutiliza aunque se haya quitado del producto', async () => {
+  resetDigests();
+  const d = await fileDigest(blob('taladro'));
+  assert.equal(findUploaded(d), undefined);
+  rememberDigest('https://x/t.webp', d, 'https://x/t-thumb.webp');
+  assert.deepEqual(findUploaded(d), { src: 'https://x/t.webp', thumb: 'https://x/t-thumb.webp' });
+  pruneDigests([]); // el producto ya no la tiene, pero el archivo sigue en el bucket
+  assert.equal(findUploaded(d)?.src, 'https://x/t.webp');
+});
+
+test('claimFile: el mismo archivo recibido dos veces a la vez solo pasa una vez', () => {
+  const f = { name: 'taladro.jpg', size: 1234, lastModified: 99 };
+  assert.equal(claimFile(f), true);
+  assert.equal(claimFile(f), false);
+  releaseFile(f);
+  assert.equal(claimFile(f), true);
+});
+
+test('dedupeByDigest: deja la primera de dos fotos iguales y conserva las desconocidas', () => {
+  resetDigests();
+  rememberDigest('a', 'H'); rememberDigest('b', 'H'); rememberDigest('c', 'K');
+  assert.deepEqual(dedupeByDigest([{ src: 'a' }, { src: 'b' }, { src: 'c' }, { src: 'z' }]).map((i) => i.src), ['a', 'c', 'z']);
 });

@@ -30,7 +30,10 @@ export interface DescriptionContent {
 export function uniqueGallery(gallery: readonly Img[], fallback?: Img): Img[] {
   const seen = new Set<string>();
   const out: Img[] = [];
-  for (const img of [...gallery, ...(fallback ? [fallback] : [])]) {
+  // `fallback` (la miniatura de portada) SOLO se usa si la galería no tiene ninguna foto:
+  // si no, la miniatura (otra URL de la misma foto) se contaba como una segunda foto.
+  const hasGallery = gallery.some((g) => (g?.src ?? '').trim());
+  for (const img of [...gallery, ...(!hasGallery && fallback ? [fallback] : [])]) {
     const src = (img?.src ?? '').trim();
     if (!src || seen.has(src)) continue;
     seen.add(src);

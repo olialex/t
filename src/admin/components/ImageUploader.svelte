@@ -3,7 +3,7 @@
   import type { Img } from '../../types.ts';
   import { THUMB, compressToWebp, imageFileName, validateImageFile } from '../../lib/image.ts';
   import { dedupeAddedImages } from '../../lib/ai/product-photo.ts';
-  import { fileDigest, isDigestInUse, rememberDigest } from '../../lib/image-registry.ts';
+  import { claimFile, releaseFile, fileDigest, findUploaded, isDigestInUse, rememberDigest } from '../../lib/image-registry.ts';
   import { notify, repo } from '../state.ts';
   import Icon from '../../components/Icon.svelte';
 
@@ -28,6 +28,8 @@
         notify(problem, 'error');
         continue;
       }
+      // Reserva inmediata: si el mismo archivo llega dos veces a la vez, solo pasa el primero.
+      if (!claimFile(file)) { skippedDup += 1; continue; }
       const sig = await fileDigest(file);
       if (seenBatch.has(sig) || inFlight.has(sig) || isDigestInUse(sig, images)) {
         skippedDup += 1;
@@ -46,6 +48,14 @@
       inFlight.add(sig);
       busy += 1;
       try {
+        const prev = kind === 'product' ? findUploaded(sig) : undefined;
+        if (prev) {
+          // Ya está en el bucket (la subió el asistente IA u otra sesión): se reutiliza, no se sube de nuevo.
+          const again: Img = { src: prev.src, alt: altBase, ...(prev.thumb ? { thumb: prev.thumb } : {}) };
+          const unique = dedupeAddedImages(images, [again]);
+          if (unique.length) images = [...images, ...unique];
+          continue;
+        }
         const blob = await compressToWebp(file);
         const fileName = imageFileName(altBase || file.name.replace(/\.[^.]+$/, ''), images.length + 1);
         const url = await $repo!.uploadImage(blob, fileName, kind);
@@ -58,13 +68,14 @@
             /* sin miniatura: se usa la foto completa */
           }
         }
-        rememberDigest(img.src, sig);
-        const unique = dedupeAddedImages(images, [img]);
+        rememberDigest(img.src, sig, img.thumb);
+        const unique = isDigestInUse(sig, images) ? [] : dedupeAddedImages(images, [img]);
         if (unique.length) images = [...images, ...unique];
       } catch (e) {
         notify(e instanceof Error ? e.message : 'No se pudo subir la imagen.', 'error');
       } finally {
         inFlight.delete(sig);
+        releaseFile(file);
         busy -= 1;
       }
     }
