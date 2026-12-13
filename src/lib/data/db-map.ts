@@ -3,6 +3,8 @@ import { normalizeMerchandising } from '../merchandising.ts';
 import { safeCssBgUrl } from '../urls.ts';
 import type { AdminProduct, Order, OrderItem, OrderStatus } from '../../admin/types.ts';
 import type { Category, Collection, Img, ProductOption, StoreConfig, ThemeConfig } from '../../types.ts';
+import { cleanSpecs, normalizeHex } from '../product-props.ts';
+import { cleanRelated } from '../combo.ts';
 
 /**
  * TRADUCTOR ENTRE TU BASE DE DATOS (Supabase) Y EL PANEL / LA TIENDA
@@ -52,7 +54,7 @@ export function optionsFromFields(fields: unknown): ProductOption[] {
       name: str(f.name),
       values: (f.options as unknown[]).map((label) => {
         const l = str(label);
-        const hex = typeof colors[l] === 'string' ? colors[l] : undefined;
+        const hex = normalizeHex(colors[l]);
         return hex ? { label: l, hex } : { label: l };
       }),
     };
@@ -86,6 +88,7 @@ interface MetaIn {
   seo?: AdminProduct['seo'];
   previousSlugs?: string[];
   specs?: AdminProduct['specs'];
+  related?: string[];
   leadTime?: number;
 }
 
@@ -98,6 +101,8 @@ export function attributesFrom(p: MetaIn & Pick<AdminProduct, 'options' | 'forei
   if (p.seo && (p.seo.title || p.seo.description || p.seo.image)) meta.seo = p.seo;
   if (p.previousSlugs?.length) meta.previousSlugs = p.previousSlugs;
   if (p.specs?.length) meta.specs = p.specs;
+  const related = cleanRelated(p.related);
+  if (related.length) meta.related = related;
   if (p.leadTime !== undefined && Number.isFinite(p.leadTime)) meta.leadTime = Math.max(0, Math.min(120, Math.round(p.leadTime)));
   return {
     ...(p.foreign?.rest ?? {}),
@@ -154,7 +159,7 @@ export function productFromRow(r: Row, supabaseUrl: string, now: number = Date.n
     active: r.is_active !== false,
     images,
     options: optionsFromFields(fields),
-    specs: Array.isArray(meta.specs) ? meta.specs : [],
+    specs: cleanSpecs(meta.specs),
     position: Number(r.sort_order) || 0,
     updatedAt: str(r.updated_at),
     createdAt: str(r.created_at) || undefined,
@@ -163,6 +168,8 @@ export function productFromRow(r: Row, supabaseUrl: string, now: number = Date.n
     const ends = Date.parse(String(r.offer_ends_at));
     if (Number.isFinite(ends) && ends > now) p.offerEndsAt = new Date(ends).toISOString();
   }
+  const related = cleanRelated(meta.related);
+  if (related.length) p.related = related;
   if (meta.subtitle) p.subtitle = str(meta.subtitle);
   if (r.description) p.description = str(r.description);
   if (meta.sku) p.sku = str(meta.sku);

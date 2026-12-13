@@ -68,6 +68,7 @@ export function seedState(now: Date, store: Storefront = demoStorefront()): Stat
     images: p.gallery,
     options: p.options ?? [],
     specs: p.specs ?? [],
+    related: p.related ?? [],
     position: i + 1,
     updatedAt: new Date(now.getTime() - (i + 1) * 3_600_000).toISOString(),
     createdAt: p.createdAt,

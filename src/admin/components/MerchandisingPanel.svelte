@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Tip from './Tip.svelte';
   import Icon from '../../components/Icon.svelte';
   import type { MerchandisingConfig, ShelfStrategy } from '../../types.ts';
   import type { AdminProduct } from '../types.ts';
@@ -89,9 +90,7 @@
   <div class="merch-head">
     <div>
       <h2 id="h-merch">Estantes, orden y etiquetas automáticas</h2>
-      <p class="muted small">
-        Define la estrategia general del catálogo y las reglas para mostrar etiquetas automáticas sin editar producto por producto.
-      </p>
+      <p class="muted small">Estrategia general y etiquetas automáticas. <Tip text="Define cómo se ordena el catálogo y cuándo salen etiquetas como «Nuevo» u «Oferta», sin editar producto por producto." label="Ayuda: estantes" /></p>
     </div>
   </div>
 
@@ -137,9 +136,7 @@
 
     <div class="merch-block">
       <h3>Etiquetas automáticas en tarjetas</h3>
-      <p class="muted small" style="margin:4px 0 10px">
-        Diseño claro/oscuro neutro calculado automáticamente según fecha, descuento y ventas confirmadas.
-      </p>
+      <p class="muted small" style="margin:4px 0 10px">Se calculan solas. <Tip text="Según la fecha, el descuento y las ventas confirmadas." label="Ayuda: etiquetas" /></p>
 
       <div class="merch-switches">
         <label class="switch">
@@ -203,9 +200,7 @@
     <div class="merch-placements-head">
       <div>
         <h3>Posición manual en el catálogo general</h3>
-        <p class="muted small">
-          Fija productos clave al frente del catálogo o envía artículos secundarios al final. Cada colección también tiene sus propias reglas en «Colecciones».
-        </p>
+        <p class="muted small">Productos al frente o al final. <Tip text="Cada colección también tiene sus propias reglas en «Colecciones»." label="Ayuda: posición manual" /></p>
       </div>
     </div>
 

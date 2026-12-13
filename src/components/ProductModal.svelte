@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { inkFor } from '../lib/product-props.ts';
   import { onMount, tick } from 'svelte';
   import Dialog from './Dialog.svelte';
   import Icon from './Icon.svelte';
+  import { revealArrows } from '../lib/reveal-arrows.ts';
   import type { MerchandisingConfig, MoneyConfig, Selections } from '../types.ts';
   import { addToCart, closePanel, modalProduct, openPanel, showToast, panel } from '../stores/index.ts';
   import { formatPrice, formatSecondary } from '../lib/format.ts';
@@ -79,6 +81,7 @@
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div
           class="pm-viewport"
+          use:revealArrows
           role="group"
           aria-roledescription="carrusel"
           aria-label={`Fotos de ${product.name}`}
@@ -202,10 +205,10 @@
                         aria-pressed={selections[option.name] === value.label}
                         aria-label={value.hex ? `${option.name} ${value.label}` : undefined}
                         title={value.label}
-                        style={value.hex ? `--swatch:${value.hex}` : undefined}
+                        style={value.hex ? `--swatch:${value.hex};--ink:${inkFor(value.hex)}` : undefined}
                         onclick={() => choose(option.name, value.label)}
                       >
-                        {#if !value.hex}{value.label}{/if}
+                        {#if !value.hex}{value.label}{:else if selections[option.name] === value.label}<Icon name="check" size={16} />{/if}
                       </button>
                     {/each}
                   </div>

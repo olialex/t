@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Tip from './Tip.svelte';
   /** Equipo: el dueño añade empleados (correo → contraseña temporal), restablece su contraseña o los quita. */
   import { onMount } from 'svelte';
   import { notify, repo } from '../state.ts';
@@ -51,9 +52,8 @@
   }
 </script>
 
-<section aria-labelledby="team-h">
-  <div class="topbar"><h1 id="team-h">Equipo</h1></div>
-  <p class="small muted" style="margin:0 0 10px">Los empleados pueden ver pedidos, productos e inventario y cambiar el stock, pero no editar productos, apariencia ni ajustes.</p>
+<section aria-label="Equipo">
+  <p class="small muted team-note">Empleados: gestionan stock y pedidos. <Tip text="Pueden ver pedidos, productos e inventario y cambiar el stock. No editan productos, apariencia ni ajustes." label="Ayuda: qué puede hacer un empleado" /></p>
 
   {#if creds}
     <div class="card" role="status" style="margin-bottom:12px">
@@ -66,12 +66,12 @@
     </div>
   {/if}
 
-  <form class="card" onsubmit={add} style="margin-bottom:12px">
+  <div class="page-col">
+  <form class="card add-row" onsubmit={add}>
     <div class="field"><label for="tm-e">Añadir empleado</label>
       <input id="tm-e" type="email" autocomplete="off" placeholder="correo@ejemplo.com" bind:value={email} /></div>
     <button type="submit" class="btn" disabled={busy || !email.trim()}>{busy ? 'Añadiendo…' : 'Añadir'}</button>
   </form>
-
   {#if !loaded}
     <div class="skeleton" style="height:48px" role="status" aria-label="Cargando"></div>
   {:else}
@@ -91,6 +91,7 @@
       {/each}
     </ul>
   {/if}
+  </div>
 </section>
 
 <ConfirmDialog

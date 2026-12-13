@@ -155,8 +155,10 @@ export function createPhotoDb(url: string, serviceKey: string): PhotoDb {
     isTenantAdmin: (userId, tenantId) => team.isTenantAdmin(userId, tenantId),
     isPlatformAdmin: (userId) => team.isPlatformAdmin(userId),
     async aiPlan(tenantId) {
-      const { data, error } = await sb.from('tenants').select('ai_plan').eq('id', tenantId).maybeSingle();
+      const { data, error } = await sb.from('tenants').select('plan, ai_plan').eq('id', tenantId).maybeSingle();
       if (error) throw new Error(`tenants: ${error.message}`);
+      // El plan Pro incluye la IA sin límite. En Esencial solo hay IA si el superadmin asignó un complemento (ai_plan).
+      if (data?.plan === 'pro' || data?.plan === 'max') return 'pro';
       return data?.ai_plan === 'basic' || data?.ai_plan === 'pro' ? data.ai_plan : 'off';
     },
     async usage(tenantId) {

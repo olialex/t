@@ -3,7 +3,8 @@
   import { untrack } from 'svelte';
   import type { SeoMeta, StoreConfig } from '../../types.ts';
   import { normalizePhone } from '../../lib/whatsapp.ts';
-  import { allowed, categories, collections, config, products, repo, saveConfig } from '../state.ts';
+  import { cleanLocal, isForeign, phoneError, toLocal, toStored } from '../../lib/phone.ts';
+  import { allowed, categories, collections, config, products, repo, saveConfig, tenant } from '../state.ts';
   import { cleanSeo, getSeoGenerator, pageSuggestion } from '../../lib/seo-assistant.ts';
   import type { PageKind } from '../../lib/seo-assistant.ts';
   import { rateStatus } from '../../lib/rate.ts';
@@ -13,6 +14,9 @@
   import SaveBar from './SaveBar.svelte';
   import SeoFields from './SeoFields.svelte';
   import MerchandisingPanel from './MerchandisingPanel.svelte';
+  import Tip from './Tip.svelte';
+  import PlanCard from './PlanCard.svelte';
+  import { packageOf } from '../../lib/service.ts';
 
   let { focusTarget = '' }: { focusTarget?: string } = $props();
 
@@ -55,10 +59,12 @@
   });
   const dirty = $derived(stableJson(candidate) !== stableJson($config));
   const errors = $derived({
-    phone: normalizePhone(draft.checkout.phone).length < 10 ? 'Escribe un número de WhatsApp válido, con código de país (ej. 58414…).' : '',
+    phone: phoneError(draft.checkout.phone),
     rate: draft.money.secondary && rateMode === 'manual' && !(rate > 0) ? 'La tasa debe ser mayor que 0.' : '',
   });
   const valid = $derived(!errors.phone && !errors.rate);
+  // Número de otro país ya guardado: se deja tal cual hasta que la persona lo borre.
+  let foreignNow = $state(isForeign($config?.checkout.phone));
   const inv = $derived(normalizeInventory(draft.inventory));
   function setInv(key: keyof InventorySettings, e: Event) {
     const input = e.currentTarget as HTMLInputElement;
@@ -130,81 +136,110 @@
   const setPageSeo = (page: SeoPage, v: SeoMeta) =>
     (draft.pagesSeo = { ...draft.pagesSeo, [page]: cleanSeo(v) });
 
+  // Índice de secciones: abre la sección y baja hasta ella.
+  const SECTIONS = [
+    ['s-pedidos', 'Pedidos'], ['s-precios', 'Precios'], ['s-inventario', 'Inventario'], ['merchandising', 'Orden'], ['s-seo', 'Google'], ['s-plan', 'Mi plan'],
+  ] as const;
+  function jump(id: string) {
+    const el = document.getElementById(id);
+    if (el instanceof HTMLDetailsElement) el.open = true;
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  const myPackage = $derived(packageOf($tenant?.dbPlan ?? ($tenant?.plan === 'premium' ? 'pro' : 'basic')));
+
   function toggleSecondary(on: boolean) {
     draft.money.secondary = on ? { symbol: 'Bs', rate: rate > 0 ? rate : 1, mode: $repo?.mode === 'supabase' ? 'auto' : 'manual' } : undefined;
     if (on && !(rate > 0)) rateText = '1';
   }
 </script>
 
-<div class="settings-grid">
-  <section class="card">
-    <h2>Pedidos por WhatsApp</h2>
-    <div class="field" style="margin-top:12px">
-      <label for="s-phone">Número de WhatsApp de la tienda</label>
-      <input id="s-phone" type="tel" inputmode="tel" bind:value={draft.checkout.phone} aria-invalid={showErrors && !!errors.phone} />
-      {#if showErrors && errors.phone}<span class="err">{errors.phone}</span>{:else}<span class="hint">Aquí llegan los pedidos de tus clientes.</span>{/if}
-    </div>
-    <div class="field">
-      <label for="s-ful">Formas de entrega <span class="muted">(una por línea)</span></label>
-      <textarea id="s-ful" bind:value={fulfillmentText} placeholder={'Retiro en tienda\nDelivery'}></textarea>
-      <span class="hint">Si lo dejas vacío, no se pregunta al cliente.</span>
-    </div>
-    <div class="field">
-      <label for="s-free">Envío gratis desde (USD) <span class="muted">(opcional)</span></label>
-      <input id="s-free" type="number" min="0" step="1" value={draft.checkout.freeShippingFrom ?? ''} onchange={(e) => (draft.checkout.freeShippingFrom = e.currentTarget.value === '' ? undefined : Math.max(0, Number(e.currentTarget.value)))} />
-    </div>
-    <div class="field">
-      <label for="s-note">Nota para el cliente al comprar <span class="muted">(opcional)</span></label>
-      <input id="s-note" type="text" bind:value={draft.checkout.note} />
-    </div>
-  </section>
+<nav class="jump" aria-label="Ir a una sección">
+  {#each SECTIONS as [id, label] (id)}
+    <button type="button" class="pill" onclick={() => jump(id)}>{label}</button>
+  {/each}
+</nav>
 
-  <section class="card">
-    <h2>Precios</h2>
-    <p class="muted small">Tus productos van en USD. Puedes mostrar también el equivalente en bolívares.</p>
-    <label class="switch"><input type="checkbox" checked={!!draft.money.secondary} onchange={(e) => toggleSecondary(e.currentTarget.checked)} />Mostrar precio en bolívares</label>
-    {#if draft.money.secondary}
-      {#if !official && $config!.money.secondary?.mode}
-        <fieldset class="field" style="margin-top:10px;border:0;padding:0">
-          <legend class="label">¿De dónde sale la tasa?</legend>
-          <label class="switch"><input type="radio" name="rate-mode" checked={rateMode === 'auto'} onchange={() => (draft.money.secondary = { ...draft.money.secondary!, mode: 'auto' })} />Automática: la tasa del día de la plataforma</label>
-          <label class="switch"><input type="radio" name="rate-mode" checked={rateMode === 'manual'} onchange={() => (draft.money.secondary = { ...draft.money.secondary!, mode: 'manual' })} />Manual: yo escribo la tasa</label>
-        </fieldset>
-      {/if}
-      <div class="cols2" style="margin-top:10px">
-        <div class="field"><label for="s-rate">{official ? 'Tasa oficial de hoy (Bs por 1 USD)' : rateMode === 'auto' ? 'Tasa de hoy (Bs por 1 USD)' : 'Tasa del día (Bs por 1 USD)'}</label>
-          <input id="s-rate" type="text" inputmode="decimal" bind:value={rateText} disabled={rateMode === 'auto'} aria-readonly={official} aria-invalid={showErrors && !!errors.rate} />
-          {#if showErrors && errors.rate}<span class="err">{errors.rate}</span>{:else}<span class="hint" class:warn={rateStale}>{rateNote}</span>{/if}
+<div class="page-col">
+  <details class="acc" id="s-pedidos" open>
+    <summary>Pedidos por WhatsApp</summary>
+    <div class="acc-body">
+      <div class="field">
+        <span class="label-row"><span class="label" id="s-phone-l">Tu número de WhatsApp</span><Tip text="Escribe solo los 10 dígitos, sin el 0 del inicio. Aquí llegan los pedidos de tus clientes." label="Ayuda: número de WhatsApp" /></span>
+        <div class="phone-table" role="group" aria-labelledby="s-phone-l">
+          <span class="phone-head" aria-hidden="true">Código</span>
+          <span class="phone-head" aria-hidden="true">Número</span>
+          <span class="phone-code" id="s-phone-cc" aria-label="Código de Venezuela, más cincuenta y ocho">{foreignNow ? '—' : '+58'}</span>
+          <input id="s-phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength={foreignNow ? 20 : 10}
+            value={toLocal(draft.checkout.phone)} placeholder="414 1234567" aria-describedby="s-phone-cc s-phone-h" aria-invalid={showErrors && !!errors.phone}
+            oninput={(e) => { const v = foreignNow ? e.currentTarget.value.replace(/\D/g, '') : cleanLocal(e.currentTarget.value); e.currentTarget.value = v; draft.checkout.phone = foreignNow ? v : toStored(v); if (!v) foreignNow = false; }} />
         </div>
-        <div class="field"><label for="s-sym">Símbolo</label><input id="s-sym" type="text" bind:value={draft.money.secondary.symbol} /></div>
+        {#if showErrors && errors.phone}<span class="err" id="s-phone-h">{errors.phone}</span>
+        {:else if foreignNow}<span class="hint" id="s-phone-h">Número de otro país: se respeta. Bórralo para escribir uno nuevo.</span>
+        {:else}<span class="sr-only" id="s-phone-h">Solo los 10 dígitos, sin el 0 inicial.</span>{/if}
       </div>
-    {/if}
-  </section>
-
-  <section class="card" aria-labelledby="h-inv">
-    <h2 id="h-inv">Inventario</h2>
-    <p class="muted small">Valores generales para avisarte antes de que se acabe un producto. El lead time se puede ajustar por producto en la pestaña Inventario.</p>
-    <div class="cols2">
-      <div class="field"><label for="i-win">Días de ventas a mirar</label><input id="i-win" type="text" inputmode="numeric" value={inv.windowDays} onchange={(e) => setInv('windowDays', e)} /><span class="hint">Entre 7 y 180. Con más días, el promedio es más estable.</span></div>
-      <div class="field"><label for="i-lt">Lead time general (días)</label><input id="i-lt" type="text" inputmode="numeric" value={inv.leadTime} onchange={(e) => setInv('leadTime', e)} /><span class="hint">Lo que tarda tu proveedor en entregar.</span></div>
+      <div class="cols2">
+        <div class="field">
+          <span class="label-row"><label for="s-free">Envío gratis desde (USD)</label><Tip text="Opcional. Déjalo vacío si no ofreces envío gratis." label="Ayuda: envío gratis" /></span>
+          <input id="s-free" type="number" min="0" step="1" value={draft.checkout.freeShippingFrom ?? ''} onchange={(e) => (draft.checkout.freeShippingFrom = e.currentTarget.value === '' ? undefined : Math.max(0, Number(e.currentTarget.value)))} />
+        </div>
+        <div class="field">
+          <span class="label-row"><label for="s-note">Nota para el cliente</label><Tip text="Opcional. Se muestra al comprar, por ejemplo: «Pagos por Pago Móvil o efectivo»." label="Ayuda: nota para el cliente" /></span>
+          <input id="s-note" type="text" bind:value={draft.checkout.note} />
+        </div>
+      </div>
+      <div class="field">
+        <span class="label-row"><label for="s-ful">Formas de entrega</label><Tip text="Una por línea. Si lo dejas vacío, no se le pregunta al cliente." label="Ayuda: formas de entrega" /></span>
+        <textarea id="s-ful" rows="3" bind:value={fulfillmentText} placeholder={'Retiro en tienda\nDelivery'}></textarea>
+      </div>
     </div>
-    <p class="small" style="margin:6px 0 4px"><b>Colchón de seguridad</b> (días extra de venta que quieres tener de reserva)</p>
-    <div class="cols2">
-      <div class="field"><label for="i-sa">Productos clase A</label><input id="i-sa" type="text" inputmode="numeric" value={inv.safetyA} onchange={(e) => setInv('safetyA', e)} /></div>
-      <div class="field"><label for="i-sb">Clase B</label><input id="i-sb" type="text" inputmode="numeric" value={inv.safetyB} onchange={(e) => setInv('safetyB', e)} /></div>
-      <div class="field"><label for="i-sc">Clase C</label><input id="i-sc" type="text" inputmode="numeric" value={inv.safetyC} onchange={(e) => setInv('safetyC', e)} /></div>
+  </details>
+
+  <details class="acc" id="s-precios" open>
+    <summary>Precios</summary>
+    <div class="acc-body">
+      <label class="switch"><input type="checkbox" checked={!!draft.money.secondary} onchange={(e) => toggleSecondary(e.currentTarget.checked)} />Mostrar también el precio en bolívares</label>
+      {#if draft.money.secondary}
+        {#if !official && $config!.money.secondary?.mode}
+          <fieldset class="field" style="margin-top:10px;border:0;padding:0">
+            <legend class="label">¿De dónde sale la tasa?</legend>
+            <label class="switch"><input type="radio" name="rate-mode" checked={rateMode === 'auto'} onchange={() => (draft.money.secondary = { ...draft.money.secondary!, mode: 'auto' })} />Automática (la del día)</label>
+            <label class="switch"><input type="radio" name="rate-mode" checked={rateMode === 'manual'} onchange={() => (draft.money.secondary = { ...draft.money.secondary!, mode: 'manual' })} />Manual (yo la escribo)</label>
+          </fieldset>
+        {/if}
+        <div class="cols2" style="margin-top:10px">
+          <div class="field">
+            <span class="label-row"><label for="s-rate">{official || rateMode === 'auto' ? 'Tasa de hoy' : 'Tasa del día'} (Bs por USD)</label><Tip text={rateNote} label="Ayuda: tasa" /></span>
+            <input id="s-rate" type="text" inputmode="decimal" bind:value={rateText} disabled={rateMode === 'auto'} aria-readonly={official} aria-invalid={showErrors && !!errors.rate} />
+            {#if showErrors && errors.rate}<span class="err">{errors.rate}</span>{:else if rateStale}<span class="hint warn">Tasa vieja: revísala.</span>{/if}
+          </div>
+          <div class="field"><label for="s-sym">Símbolo</label><input id="s-sym" type="text" bind:value={draft.money.secondary.symbol} /></div>
+        </div>
+      {/if}
     </div>
-  </section>
+  </details>
 
-  <MerchandisingPanel
-    value={draft.merchandising}
-    products={$products}
-    onchange={(next) => (draft.merchandising = next)}
-  />
+  <details class="acc" id="s-inventario">
+    <summary>Inventario</summary>
+    <div class="acc-body">
+      <div class="cols2">
+        <div class="field"><span class="label-row"><label for="i-win">Días de ventas a mirar</label><Tip text="Entre 7 y 180. Con más días, el promedio es más estable." label="Ayuda: días de ventas" /></span><input id="i-win" type="text" inputmode="numeric" value={inv.windowDays} onchange={(e) => setInv('windowDays', e)} /></div>
+        <div class="field"><span class="label-row"><label for="i-lt">Lo que tarda tu proveedor (días)</label><Tip text="Lead time general. Puedes ajustarlo por producto en la pestaña Inventario." label="Ayuda: lead time" /></span><input id="i-lt" type="text" inputmode="numeric" value={inv.leadTime} onchange={(e) => setInv('leadTime', e)} /></div>
+      </div>
+      <span class="label-row"><span class="label">Reserva de seguridad (días)</span><Tip text="Días extra de venta que quieres tener guardados. Los productos clase A son los que más vendes." label="Ayuda: reserva de seguridad" /></span>
+      <div class="cols3">
+        <div class="field"><label for="i-sa">Clase A</label><input id="i-sa" type="text" inputmode="numeric" value={inv.safetyA} onchange={(e) => setInv('safetyA', e)} /></div>
+        <div class="field"><label for="i-sb">Clase B</label><input id="i-sb" type="text" inputmode="numeric" value={inv.safetyB} onchange={(e) => setInv('safetyB', e)} /></div>
+        <div class="field"><label for="i-sc">Clase C</label><input id="i-sc" type="text" inputmode="numeric" value={inv.safetyC} onchange={(e) => setInv('safetyC', e)} /></div>
+      </div>
+    </div>
+  </details>
+</div>
 
-  <section class="card settings-wide" aria-labelledby="h-seo">
-    <h2 id="h-seo">Buscadores y redes (SEO)</h2>
-    <p class="muted small">Así se ve tu tienda en Google y al compartir un enlace por WhatsApp o redes. Lo que dejes vacío se completa solo. Cada producto tiene su propio SEO dentro de su ficha.</p>
+<div class="page-col">
+  <details class="acc" id="s-seo">
+    <summary>Google y redes <span class="muted small">(SEO)</span></summary>
+    <div class="acc-body">
+    <p class="small muted" style="margin:0 0 12px">Cómo se ve tu tienda en Google y al compartir el enlace. <Tip text="Lo que dejes vacío se completa solo. Cada producto tiene su propio SEO dentro de su ficha." label="Ayuda: SEO" /></p>
 
     <details class="acc" open>
       <summary>Página de inicio</summary>
@@ -238,23 +273,23 @@
           canSuggest={$allowed('assistant')} suggest={suggestFor('collections')} />
       </div>
     </details>
-  </section>
+    </div>
+  </details>
+</div>
+
+<div class="page-col">
+  <MerchandisingPanel
+    value={draft.merchandising}
+    products={$products}
+    onchange={(next) => (draft.merchandising = next)}
+  />
+</div>
+
+<div class="page-col">
+  <details class="acc" id="s-plan">
+    <summary>Mi plan</summary>
+    <div class="acc-body"><PlanCard pkg={myPackage} ai={$tenant?.aiPlan ?? 'off'} /></div>
+  </details>
 </div>
 
 <SaveBar {dirty} {busy} onsave={save} ondiscard={reset} />
-
-<style>
-  .settings-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
-    gap: 12px;
-    align-items: start;
-  }
-  .settings-grid > .card {
-    margin-top: 0;
-  }
-  .settings-wide {
-    grid-column: 1 / -1;
-  }
-</style>
-

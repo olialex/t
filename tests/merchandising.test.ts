@@ -167,7 +167,7 @@ test('partitionSidebarTabs deja fijos Resumen/Productos/Pedidos y agrupa los sec
   const nav = partitionSidebarTabs(ownerTabs);
   assert.deepEqual(nav.primary.map((t) => t.id), ['dashboard', 'productos', 'pedidos']);
   assert.deepEqual(nav.groups.map((g) => g.id), ['catalogo', 'gestion']);
-  assert.deepEqual(nav.groups[0]?.tabs.map((t) => t.id), ['inventario', 'colecciones', 'apariencia', 'asistente']);
+  assert.deepEqual(nav.groups[0]?.tabs.map((t) => t.id), ['inventario', 'colecciones', 'apariencia']);
   assert.deepEqual(nav.groups[1]?.tabs.map((t) => t.id), ['equipo', 'ajustes']);
 
   const staffNav = partitionSidebarTabs(visibleTabs({ role: 'staff' }, 'premium'));

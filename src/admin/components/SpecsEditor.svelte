@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Tip from './Tip.svelte';
   /**
    * Propiedades del producto (nombre + valor), como las «propiedades» de Obsidian pero gráficas.
    * La columna del nombre va resaltada, igual que en la ficha pública.
@@ -57,7 +58,7 @@
       {/each}
     </div>
   {:else}
-    <p class="hint" style="margin-top:0">Datos fijos del producto que se ven en una tabla en su ficha: material, medidas, peso, garantía…</p>
+    <p class="small muted" style="margin-top:0">Opcional. <Tip text="Datos fijos que se ven en una tabla en la ficha: material, medidas, peso, garantía…" label="Ayuda: propiedades" /></p>
   {/if}
 
   {#if specs.length < MAX_SPECS}

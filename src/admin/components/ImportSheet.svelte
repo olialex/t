@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Tip from './Tip.svelte';
   /**
    * Importar productos desde CSV: pegar el texto (Excel / Google Sheets) o elegir un archivo.
    * Primero se REVISA todo (vista previa fila por fila); solo al pulsar «Importar» se guarda, en segundo plano.
@@ -129,15 +130,11 @@
   {#if !canImport}
     <p class="muted">Solo el dueño de la tienda puede importar productos.</p>
   {:else}
-    <p class="hint" style="margin-bottom:12px">
-      Copia las filas desde Excel o Google Sheets y pégalas aquí, o elige un archivo CSV. Primero verás una revisión: no se guarda nada hasta que pulses «Importar».
-      Hasta {IMPORT_LIMIT} productos por vez.
-    </p>
+    <p class="small muted" style="margin:0 0 8px">Pega filas de Excel o Sheets, o elige un CSV. Hasta {IMPORT_LIMIT} por vez. <Tip text="Primero verás una revisión: no se guarda nada hasta que pulses «Importar»." label="Ayuda: importar" /></p>
 
     <div class="field">
-      <label for="imp-text">Pega aquí tus productos</label>
+      <span class="label-row"><label for="imp-text">Tus productos</label><Tip text="La primera fila debe tener los títulos de las columnas (nombre, precio, stock, categoría…). El separador se detecta solo." label="Ayuda: formato" /></span>
       <textarea id="imp-text" rows="6" spellcheck="false" placeholder={'nombre;precio;stock;categoría\nCamiseta básica;12,50;30;Ropa > Camisetas'} value={text} oninput={onText}></textarea>
-      <span class="hint">La primera fila debe tener los títulos de las columnas (nombre, precio, stock, categoría…). El separador se detecta solo.</span>
     </div>
 
     <div class="row" style="margin-bottom:14px">

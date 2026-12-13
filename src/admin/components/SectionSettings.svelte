@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Tip from './Tip.svelte';
   /**
    * Configuración de UNA sección de la página de inicio (se abre con el engranaje de «Secciones de la página»).
    * Cambia el borrador de Apariencia: la vista previa lo muestra al instante y se publica con «Publicar».
@@ -8,9 +9,10 @@
   import Icon from '../../components/Icon.svelte';
   import ImageUploader from './ImageUploader.svelte';
   import IconPicker from './IconPicker.svelte';
+  import SocialsEditor from './SocialsEditor.svelte';
   import CtaEditor from './CtaEditor.svelte';
   import { categories, collections, iconLibrary } from '../state.ts';
-  import { MAX_SOCIALS, NETWORKS, guessNetwork, normalizeSocialHref } from '../../lib/socials.ts';
+  import { NETWORKS } from '../../lib/socials.ts';
   import {
     HERO_MAX_SLIDES,
     HERO_SLIDE_STYLES,
@@ -119,20 +121,8 @@
     draft.categoryVisuals = next;
   }
 
-  // ---- Redes sociales de «Sobre nosotros» ----
+  // ---- Redes sociales de «Sobre nosotros» (también salen en el pie de página, salvo que allí se elijan otras) ----
   const socials = $derived(draft.about.socials ?? []);
-  function addSocial() {
-    if (socials.length < MAX_SOCIALS) draft.about.socials = [...socials, { label: '', href: '', network: 'instagram' }];
-  }
-  function removeSocial(i: number) { draft.about.socials = socials.filter((_, k) => k !== i); }
-  function fixSocial(i: number) {
-    // Al salir del campo: se arregla el enlace (agrega https://) y, si era «web», se adivina la red.
-    const it = socials[i]; if (!it) return;
-    const href = normalizeSocialHref(it.href, it.network);
-    if (!href) return;
-    it.href = href.startsWith('mailto:') || href.startsWith('tel:') ? it.href : href;
-    if (!it.network || it.network === 'web') it.network = guessNetwork(href);
-  }
 
   // ---- Colecciones del inicio ----
   const MAX_HOME = 2; // Novedades y Ofertas son automáticas; caben hasta 2 colecciones más.
@@ -168,18 +158,10 @@
     <h2 style="margin:0" id="ss-title">{label}</h2>
   </div>
 
-  {#if locked}
-    <div class="locked-note" role="note">
-      <span aria-hidden="true">★</span>
-      <span>Personalizar esta sección es del plan <b>Premium</b>. Puedes ver cómo está ahora, pero no cambiarla.</span>
-    </div>
-  {/if}
 
   <fieldset disabled={locked} aria-labelledby="ss-title" style="border:0;padding:0;margin:0;min-width:0">
     {#if section === 'hero'}
-      <p class="small muted" style="margin:0 0 10px">
-        Configura hasta {HERO_MAX_SLIDES} slides con diseño propio en escritorio (texto a la izquierda e imagen a la derecha) y vista exclusiva 1:1 en móvil.
-      </p>
+      <p class="small muted" style="margin:0 0 8px">Hasta {HERO_MAX_SLIDES} slides. <Tip text="En escritorio: texto a la izquierda e imagen a la derecha. En móvil: imagen 1:1." label="Ayuda: slides" /></p>
 
       <div class="row between" style="gap:8px;margin-bottom:10px">
         <div class="pill-tabs" role="tablist" aria-label="Slides de portada">
@@ -239,9 +221,10 @@
           </span>
         </div>
 
+{#if premium}
         <fieldset disabled={!premium} style="border:0;padding:0;margin:0 0 14px;min-width:0">
           <div class="field">
-            <label for={`hs-style-${safeHeroIdx}`}>Estilo del slide {#if !premium}<span class="chip accent">★ Premium</span>{/if}</label>
+            <label for={`hs-style-${safeHeroIdx}`}>Estilo del slide </label>
             <select
               id={`hs-style-${safeHeroIdx}`}
               value={activeSlide.style}
@@ -251,12 +234,12 @@
                 <option value={st.id}>{st.label}</option>
               {/each}
             </select>
-            <span class="hint">{HERO_SLIDE_STYLES.find((st) => st.id === activeSlide.style)?.hint}</span>
+            
           </div>
 
           <div class="cols2">
             <div class="field" style="margin-bottom:0">
-              <label for={`hs-tone-${safeHeroIdx}`}>Paleta del slide {#if !premium}<span class="chip accent">★ Premium</span>{/if}</label>
+              <label for={`hs-tone-${safeHeroIdx}`}>Paleta del slide </label>
               <select
                 id={`hs-tone-${safeHeroIdx}`}
                 value={activeSlide.tone ?? 'auto'}
@@ -285,6 +268,7 @@
             </div>
           </div>
         </fieldset>
+{/if}
 
         <div class="field">
           <label for={`hs-badge-${safeHeroIdx}`}>Badge / etiqueta <span class="muted">(opcional)</span></label>
@@ -468,13 +452,14 @@
 
     {:else if section === 'collections'}
       {@const newsCutoff = normalizeMerchandising(draft.merchandising).newDays}
-      <p class="small muted" style="margin:0 0 8px">Novedades y Ofertas se llenan solas. Si no quieres mostrarlas, apágalas: desaparecen del inicio, de la página de colecciones y del mapa del sitio.</p>
+      <p class="small muted" style="margin:0 0 8px">Novedades y Ofertas se llenan solas. <Tip text="Si las apagas, desaparecen del inicio, de la página de colecciones y del mapa del sitio." label="Ayuda: novedades y ofertas" /></p>
       <label class="switch"><input type="checkbox" bind:checked={draft.home.news} disabled={false} />Novedades <span class="small muted">(lo que agregaste en los últimos {newsCutoff} {newsCutoff === 1 ? 'día' : 'días'})</span></label>
       <label class="switch"><input type="checkbox" bind:checked={draft.home.offers} disabled={false} />Ofertas <span class="small muted">(productos con precio rebajado)</span></label>
 
+{#if premium}
       <fieldset disabled={!premium} style="border:0;padding:0;margin:12px 0 0;min-width:0">
-        <h3 style="margin:0 0 6px">Otras colecciones {#if !premium}<span class="chip accent">★ Premium</span>{/if}</h3>
-        <p class="small muted" style="margin:0 0 8px">Elige hasta {MAX_HOME}. Úsalo por temporada: Día de la Madre, Navidad, regreso a clases…</p>
+        <h3 style="margin:0 0 6px">Otras colecciones </h3>
+        <p class="small muted" style="margin:0 0 8px">Hasta {MAX_HOME}. <Tip text="Úsalo por temporada: Día de la Madre, Navidad, regreso a clases…" label="Ayuda: otras colecciones" /></p>
         {#each $collections as c (c.id)}
           <label class="switch">
             <input type="checkbox" checked={chosen.includes(c.id)} disabled={!chosen.includes(c.id) && chosen.length >= MAX_HOME} onchange={() => toggleCollection(c.id)} />
@@ -497,6 +482,7 @@
           </ol>
         {/if}
       </fieldset>
+{/if}
 
     {:else if section === 'catalog'}
       <div class="field"><label for="c-kick">Texto pequeño sobre el título <span class="muted">(opcional)</span></label><input id="c-kick" type="text" bind:value={draft.catalog.kicker} /></div>
@@ -570,19 +556,8 @@
       </div>
 
       <h3 style="margin:14px 0 6px">Redes sociales</h3>
-      <p class="small muted" style="margin:0 0 8px">Aparecen en esta sección y en tu página «Nosotros». Añade las que quieras.</p>
-      {#each socials as sc, i (i)}
-        <div class="card" style="margin-bottom:8px">
-          <div class="field"><span class="label">Icono</span>
-            <IconPicker idBase={`so-${i}`} label="Icono de la red" value={sc.network ?? 'web'} builtin={NETWORK_ICONS} library={$iconLibrary} onpick={(val) => (sc.network = val || 'web')} /></div>
-          <div class="cols2">
-            <div class="field"><label for={`so-l-${i}`}>Texto <span class="muted">(opcional)</span></label><input id={`so-l-${i}`} type="text" bind:value={sc.label} placeholder="Instagram" /></div>
-            <div class="field"><label for={`so-h-${i}`}>Enlace, correo o teléfono</label><input id={`so-h-${i}`} type="text" bind:value={sc.href} onblur={() => fixSocial(i)} placeholder="instagram.com/mi_tienda" /></div>
-          </div>
-          <button type="button" class="btn ghost sm" onclick={() => removeSocial(i)}><Icon name="trash" size={16} />Quitar</button>
-        </div>
-      {/each}
-      <button type="button" class="btn ghost sm" disabled={socials.length >= MAX_SOCIALS} onclick={addSocial}><Icon name="plus" size={16} />Añadir red social</button>
+      <p class="small muted" style="margin:0 0 8px">Aparecen en esta sección, en tu página «Nosotros» y en el pie de página. Añade las que quieras.</p>
+      <SocialsEditor socials={socials} idBase="about-so" onchange={(v) => (draft.about.socials = v)} />
     {/if}
   </fieldset>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Tip from './Tip.svelte';
   /** «Se vende bien con…»: elige a mano los productos que se ofrecen juntos en la ficha (ej. teléfono → funda). */
   import { products } from '../state.ts';
   import { MAX_RELATED } from '../../lib/combo.ts';
@@ -50,5 +51,5 @@
   {:else}
     <p class="hint">Máximo {MAX_RELATED} productos.</p>
   {/if}
-  <p class="hint">Si no eliges ninguno, la tienda sugiere sola 2 productos de la misma categoría (los más vendidos con stock).</p>
+  <p class="small muted">Opcional. <Tip text="Si no eliges ninguno, la tienda sugiere sola 2 productos de la misma categoría (los más vendidos con stock)." label="Ayuda: relacionados" /></p>
 </div>

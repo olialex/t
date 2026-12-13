@@ -84,3 +84,15 @@ export function normalizeSocials(list: unknown): SocialLink[] {
   }
   return out;
 }
+
+/**
+ * Redes que se muestran en el pie de página. Por defecto son las de «Sobre nosotros» (así un cambio se ve en los dos sitios);
+ * si el comercio eligió otras para el pie (`sameAsAbout === false`) se usan las del pie. Si «Sobre nosotros» no tiene
+ * ninguna, se usan las del pie (compatibilidad con tiendas anteriores).
+ */
+export function footerSocials(c: { about: { socials?: SocialLink[] }; footer: { socials?: SocialLink[]; sameAsAbout?: boolean } }): SocialLink[] {
+  const own = c.footer.socials ?? [];
+  if (c.footer.sameAsAbout === false) return own;
+  const about = c.about.socials ?? [];
+  return about.length ? about : own;
+}

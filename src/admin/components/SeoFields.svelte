@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Tip from './Tip.svelte';
   /**
    * Campos de SEO de UNA página (producto, inicio, catálogo…): título, descripción e imagen para compartir,
    * con vista previa de Google y WhatsApp y, en plan premium, el botón del asistente.
@@ -85,8 +86,6 @@
 <div class="seo-fields">
   {#if canSuggest && suggest}
     <button type="button" class="btn ghost sm" onclick={generate} disabled={working}>{working ? 'Escribiendo…' : '✨ Escribir con el asistente'}</button>
-  {:else if suggest}
-    <p class="small muted" style="margin:0">Con el plan Premium el asistente escribe esto por ti. Mientras tanto, déjalo vacío y se usará un texto automático.</p>
   {/if}
 
   <div class="field">
@@ -102,12 +101,11 @@
   </div>
 
   <div class="field">
-    <span class="label" id={`${idBase}-il`}>Imagen al compartir</span>
+    <span class="label-row"><span class="label" id={`${idBase}-il`}>Imagen al compartir</span><Tip text="Se ajusta sola a {SHARE_IMAGE.width}×{SHARE_IMAGE.height} y pesa menos de 300 KB. Si no subes una, se usa la primera foto." label="Ayuda: imagen para compartir" /></span>
     <div class="row" style="flex-wrap:wrap;gap:8px">
       <button type="button" class="btn ghost sm" onclick={() => input?.click()} disabled={busy} aria-describedby={`${idBase}-il`}>{busy ? 'Subiendo…' : value.image ? 'Cambiar imagen' : 'Subir imagen'}</button>
       {#if value.image}<button type="button" class="btn ghost sm" onclick={() => patch({ image: undefined })}>Quitar</button>{/if}
     </div>
-    <span class="hint">Se ajusta sola a {SHARE_IMAGE.width}×{SHARE_IMAGE.height} y pesa menos de 300 KB. Si no subes una, se usa la primera foto.</span>
     <input bind:this={input} type="file" accept="image/*" hidden onchange={(e) => { const t = e.currentTarget; void pickImage(t.files?.[0]); t.value = ''; }} />
   </div>
 

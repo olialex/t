@@ -68,6 +68,8 @@ export interface Product {
   specs?: { label: string; value: string }[];
   /** Unidades vendidas en pedidos válidos (para ordenar de más vendidos a menos vendidos). */
   soldCount?: number;
+  /** Ids de productos que se ofrecen juntos («Completa tu compra»). */
+  related?: string[];
 }
 
 export interface Category {
@@ -361,7 +363,8 @@ export interface StoreConfig {
   categoryVisuals?: Record<string, CategoryVisual>;
   testimonials: Testimonial[];
   catalog: { kicker?: string; title: string; searchPlaceholder: string };
-  footer: { text: string; socials: SocialLink[] };
+  /** `sameAsAbout` (por defecto sí): el pie muestra las redes de «Sobre nosotros»; en false usa su propia lista (`socials`). */
+  footer: { text: string; socials: SocialLink[]; sameAsAbout?: boolean };
   /** Qué colecciones se ven en el inicio. */
   home: HomeConfig;
   /** Organización general del estante y etiquetas automáticas (Nuevo, Oferta, Más vendido). */

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Tip from './Tip.svelte';
   import { computeDashboard } from '../../lib/dashboard.ts';
   import { formatPrice } from '../../lib/format.ts';
   import { config, notify, orders, products, repo, saveConfig } from '../state.ts';
@@ -73,7 +74,7 @@
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-top:12px;align-items:start">
   <section class="card" aria-labelledby="h-chart">
     <h2 id="h-chart">Ventas de los últimos 7 días</h2>
-    <p class="muted small">Cuentan los pedidos confirmados y completados.</p>
+    <p class="muted small">Confirmados y completados <Tip text="Solo cuentan los pedidos confirmados y completados." label="Ayuda: ventas" /></p>
     <div class="bars" role="img" aria-label={'Ventas por día: ' + m.days.map((d) => `${dayName(d.day)} ${fmt(d.revenue)}`).join(', ')}>
       {#each m.days as d}
         <div class="bar">

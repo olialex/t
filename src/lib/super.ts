@@ -12,9 +12,9 @@ export type AiPlan = 'off' | 'basic' | 'pro';
 /** activa → suspendida (se puede reactivar) → archivada (se puede borrar para siempre). */
 export type TenantStatus = 'active' | 'suspended' | 'archived';
 
-export const PLAN_LABEL: Record<TenantPlan, string> = { basic: 'Básico', pro: 'Pro', max: 'Max' };
+export const PLAN_LABEL: Record<TenantPlan, string> = { basic: 'Esencial', pro: 'Pro', max: 'Pro' };
 export const AI_LABEL: Record<AiPlan, string> = { off: 'Sin asistente', basic: 'Asistente básico', pro: 'Asistente pro' };
-export const TENANT_PLANS: TenantPlan[] = ['basic', 'pro', 'max'];
+export const TENANT_PLANS: TenantPlan[] = ['basic', 'pro'];
 export const AI_PLANS: AiPlan[] = ['off', 'basic', 'pro'];
 
 export interface TenantRow {

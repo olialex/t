@@ -17,10 +17,12 @@ export const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export type AiPlan = 'off' | 'basic' | 'pro';
 
 /** Límites por mes y tienda para análisis y redacción de fichas con IA. */
+/** «Sin límite» en la práctica (el plan Pro no tiene tope de IA). */
+export const UNLIMITED_SCANS = 1_000_000;
 export const PHOTO_LIMITS: Record<AiPlan, { scans: number; images: number }> = {
   off: { scans: 0, images: 0 },
   basic: { scans: 100, images: 0 },
-  pro: { scans: 300, images: 0 },
+  pro: { scans: UNLIMITED_SCANS, images: 0 },
 };
 
 export interface PhotoInput { mime: string; data: string }

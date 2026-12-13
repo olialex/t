@@ -4,9 +4,8 @@
   let { feature }: { feature: string } = $props();
 </script>
 
-<div class="card">
-  <div class="row"><Icon name="sparkles" /><h2>{feature} es parte del plan {PLAN_LABEL.premium}</h2></div>
-  <p class="muted">Con el plan Premium tu tienda incluye:</p>
+<div class="card page-col">
+  <div class="row"><Icon name="sparkles" /><h2>{feature}: disponible desde el plan {PLAN_LABEL.premium}</h2></div>
   <ul>{#each PLAN_FEATURES.premium as f}<li>{f}</li>{/each}</ul>
-  <p class="small muted">Para activarlo, escríbenos y lo habilitamos en tu cuenta. Tus datos y productos no cambian.</p>
+  <p class="small muted">Para activarlo, escríbenos. Tus datos y productos no cambian.</p>
 </div>

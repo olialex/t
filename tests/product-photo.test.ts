@@ -58,7 +58,8 @@ test('checkQuota: off, básico y pro con topes mensuales', () => {
   assert.equal((checkQuota('off', { scans: 0, images: 0 }) as any).code, 'ai_off');
   assert.deepEqual(checkQuota('basic', { scans: 1, images: 0 }), { ok: true });
   assert.deepEqual(checkQuota('pro', { scans: 1, images: 0 }), { ok: true });
-  assert.equal((checkQuota('pro', { scans: PHOTO_LIMITS.pro.scans, images: 0 }) as any).code, 'quota');
+  assert.equal((checkQuota('basic', { scans: PHOTO_LIMITS.basic.scans, images: 0 }) as any).code, 'quota');
+  assert.deepEqual(checkQuota('pro', { scans: 5000, images: 0 }), { ok: true }); // Pro: sin límite
 });
 
 test('parseExtraction: limpia, valida categoría, precio, opciones, especificaciones e imageAlt', () => {
@@ -169,7 +170,8 @@ test('endpoint: plan off 403, básico analiza datos, cupo agotado 429', async ()
   const basic: any = await run(m);
   assert.equal(basic.status, 200);
   assert.deepEqual(m.calls, ['bump:0']);
-  assert.equal((await run(mk({ used: { scans: 300, images: 0 } }))).status, 429);
+  assert.equal((await run(mk({ plan: 'basic', used: { scans: 100, images: 0 } }))).status, 429);
+  assert.equal((await run(mk({ plan: 'pro', used: { scans: 5000, images: 0 } }))).status, 200);
 });
 
 test('endpoint: pro devuelve datos extraídos y anota consumo', async () => {
@@ -178,7 +180,7 @@ test('endpoint: pro devuelve datos extraídos y anota consumo', async () => {
   assert.equal(r.status, 200);
   assert.equal(r.body.product.name, 'Gorra negra');
   assert.deepEqual(m.calls, ['bump:0']);
-  assert.equal(r.body.left.scans, 299);
+  assert.ok(r.body.left.scans > 100000); // Pro: sin límite
 });
 
 test('endpoint: si falla la lectura, error claro y sin cobrar', async () => {

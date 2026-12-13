@@ -28,3 +28,7 @@ pnpm-debug.log*
 .dev.vars
 .wrangler/
 dist/
+
+# basura de herramientas externas (AI Studio)
+.aistudio/
+.tempmediaStorage/

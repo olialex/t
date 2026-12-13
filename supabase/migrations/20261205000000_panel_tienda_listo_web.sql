@@ -1,3 +1,5 @@
+-- NOTA (ajustes-12): las funciones save_products y tenant_settings_plan_guard de este archivo ya están en su VERSIÓN FINAL
+-- (con offer_ends_at y sin bloquear «sections»), así que volver a ejecutar este archivo ya no deshace las migraciones 20261208 y 20261212.
 -- =========================================================
 -- Panel de tienda + tienda pública de "listo web" sobre TU esquema.
 -- Solo agrega lo que falta; no cambia ni borra nada tuyo. Se puede ejecutar varias veces.
@@ -28,14 +30,16 @@ begin
 
   insert into public.products as p (
     id, tenant_id, category_id, name, slug, description,
-    price_usd, regular_price_usd, offer_percent, stock, is_active, attributes, sort_order
+    price_usd, regular_price_usd, offer_percent, offer_ends_at, stock, is_active, attributes, sort_order
   )
   select r.id, p_tenant_id, r.category_id, r.name, r.slug, coalesce(r.description, ''),
-         r.price_usd, r.regular_price_usd, r.offer_percent, r.stock,
+         r.price_usd, r.regular_price_usd, r.offer_percent,
+         case when r.regular_price_usd is null then null else r.offer_ends_at end,
+         r.stock,
          coalesce(r.is_active, true), coalesce(r.attributes, '{}'::jsonb), coalesce(r.sort_order, 0)
   from jsonb_to_recordset(p_rows) as r(
     id uuid, category_id uuid, name text, slug text, description text,
-    price_usd numeric, regular_price_usd numeric, offer_percent smallint, stock integer,
+    price_usd numeric, regular_price_usd numeric, offer_percent smallint, offer_ends_at timestamptz, stock integer,
     is_active boolean, attributes jsonb, sort_order integer
   )
   on conflict (id) do update set
@@ -46,7 +50,7 @@ begin
     price_usd = excluded.price_usd,
     regular_price_usd = excluded.regular_price_usd,
     offer_percent = excluded.offer_percent,
-    offer_ends_at = case when excluded.regular_price_usd is null then null else p.offer_ends_at end,
+    offer_ends_at = case when excluded.regular_price_usd is null then null else excluded.offer_ends_at end,
     stock = excluded.stock,
     is_active = excluded.is_active,
     attributes = excluded.attributes,
@@ -146,7 +150,7 @@ $$;
 revoke all on function public.create_order_public(text, text, text, jsonb, uuid, text) from public;
 grant execute on function public.create_order_public(text, text, text, jsonb, uuid, text) to anon, authenticated;
 
--- ---------- 5. Guardia de plan: basic solo cambia branding (color de acento, hero, banner, nombre) y ajustes ----------
+-- ---------- 5. Guardia de plan: basic solo cambia branding y ajustes (puede mostrar/ocultar secciones del inicio) ----------
 create or replace function public.tenant_settings_plan_guard()
 returns trigger
 language plpgsql
@@ -168,7 +172,7 @@ begin
   if (new.theme - 'accent') is distinct from (old.theme - 'accent') then
     raise exception 'Esa personalización es del plan premium' using errcode = '42501';
   end if;
-  foreach k in array array['sections', 'nav', 'about', 'highlights', 'testimonials', 'catalog', 'footer', 'assistant'] loop
+  foreach k in array array['nav', 'about', 'highlights', 'testimonials', 'catalog', 'footer', 'assistant'] loop
     if (new.content -> k) is distinct from (old.content -> k) then
       raise exception 'Esa personalización es del plan premium' using errcode = '42501';
     end if;

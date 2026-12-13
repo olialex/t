@@ -2,7 +2,8 @@
   /** Sube imágenes: deduplica archivos repetidos, convierte a WebP en el navegador y sube de una en una. */
   import type { Img } from '../../types.ts';
   import { THUMB, compressToWebp, imageFileName, validateImageFile } from '../../lib/image.ts';
-  import { dedupeAddedImages, fileSignature } from '../../lib/ai/product-photo.ts';
+  import { dedupeAddedImages } from '../../lib/ai/product-photo.ts';
+  import { fileDigest, isDigestInUse, rememberDigest } from '../../lib/image-registry.ts';
   import { notify, repo } from '../state.ts';
   import Icon from '../../components/Icon.svelte';
 
@@ -11,19 +12,10 @@
   let over = $state(false);
   let input: HTMLInputElement | undefined = $state();
   const inFlight = new Set<string>();
-  const uploadedDigests = new Set<string>();
 
-  async function fileDigest(file: File): Promise<string> {
-    try {
-      if (typeof crypto !== 'undefined' && crypto.subtle) {
-        const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-        return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
-      }
-    } catch {
-      /* fallback */
-    }
-    return fileSignature(file);
-  }
+  // Firma de los archivos recién recibidos: si el navegador entrega el mismo archivo dos veces (doble evento), se ignora el repetido.
+  const recent = new Map<string, number>();
+  const sig = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
 
   async function add(files: FileList | File[]) {
     const seenBatch = new Set<string>();
@@ -37,7 +29,7 @@
         continue;
       }
       const sig = await fileDigest(file);
-      if (seenBatch.has(sig) || inFlight.has(sig) || uploadedDigests.has(sig)) {
+      if (seenBatch.has(sig) || inFlight.has(sig) || isDigestInUse(sig, images)) {
         skippedDup += 1;
         continue;
       }
@@ -66,7 +58,7 @@
             /* sin miniatura: se usa la foto completa */
           }
         }
-        uploadedDigests.add(sig);
+        rememberDigest(img.src, sig);
         const unique = dedupeAddedImages(images, [img]);
         if (unique.length) images = [...images, ...unique];
       } catch (e) {
@@ -77,7 +69,9 @@
       }
     }
   }
-  const remove = (i: number) => (images = images.filter((_, k) => k !== i));
+  function remove(i: number) {
+    images = images.filter((_, k) => k !== i);
+  }
   const makeFirst = (i: number) => (images = [images[i]!, ...images.filter((_, k) => k !== i)]);
 </script>
 

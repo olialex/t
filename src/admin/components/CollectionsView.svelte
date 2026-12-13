@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Tip from './Tip.svelte';
   /** Colecciones: crear, renombrar, elegir sus productos y definir la estrategia del estante. */
   import Icon from '../../components/Icon.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
@@ -47,6 +48,7 @@
 
   const byId = $derived(new Map($products.map((p) => [p.id, p])));
   const nameOf = (id: string) => byId.get(id)?.name ?? '(producto borrado)';
+  const thumb = (id: string) => { const i = byId.get(id)?.images[0]; return i ? i.thumb || i.src : ''; };
 
   function ruleFor(c: Collection): CollectionMerchandisingRule {
     const stored = globalMerch.collectionRules?.[c.id];
@@ -293,9 +295,7 @@
             <div class="col-shelf-head">
               <div>
                 <h3>Organizar productos en esta colección ({selectedProducts.length})</h3>
-                <p class="muted small">
-                  Marca artículos destacados para enviarlos «Al frente», envía otros «Al final»{#if effectiveStrategy === 'manual'} o usa las flechas para definir el orden exacto{/if}.
-                </p>
+                <p class="muted small">«Al frente» o «Al final» <Tip text="Marca los destacados para enviarlos al frente y los secundarios al final. Con orden manual también puedes usar las flechas." label="Ayuda: organizar productos" /></p>
               </div>
             </div>
 
@@ -383,9 +383,7 @@
   {:else}
     <div class="topbar">
       <h2 id="col-h" class="sr-only">Listado de colecciones</h2>
-      <p class="small muted" style="margin:0;flex:1 1 260px">
-        Agrupa productos por tema o temporada y define la estrategia de cada estante. Para mostrarlas en el inicio, usa la sección «Colecciones» en Apariencia.
-      </p>
+      <p class="small muted" style="margin:0;flex:1 1 260px">Agrupa productos por tema o temporada. <Tip text="Para mostrarlas en el inicio, usa la sección «Colecciones» en Apariencia." label="Ayuda: colecciones" /></p>
       <a class="btn ghost sm" href="#/ajustes/merchandising">
         <Icon name="sliders" size={16} />Ajustes generales del estante
       </a>
@@ -393,29 +391,31 @@
         <Icon name="plus" size={16} />Nueva colección
       </button>
     </div>
-    <ul class="list">
+    <ul class="col-grid">
       {#each $collections as c (c.id)}
         {@const rule = ruleFor(c)}
-        <li>
+        {@const shown = c.productIds.filter((id) => thumb(id)).slice(0, 4)}
+        <li class="card col-card">
+          <div class="col-collage" class:one={shown.length === 1} aria-hidden="true">
+            {#each shown as id (id)}<img src={thumb(id)} alt="" loading="lazy" />{:else}<span class="col-empty"><Icon name="tag" size={28} /></span>{/each}
+          </div>
           <div class="col-row-info">
-            <div class="row" style="gap:8px">
-              <b>{c.title}</b>
+            <h2 class="col-name">{c.title}</h2>
+            <div class="row" style="gap:6px;flex-wrap:wrap">
+              <span class="chip">{c.productIds.length} {c.productIds.length === 1 ? 'producto' : 'productos'}</span>
               <span class="chip">{rule.strategy ? strategyLabel(rule.strategy) : `General: ${defaultStrategyMeta.label}`}</span>
               {#if (rule.pinnedProductIds?.length ?? 0) > 0}
                 <span class="chip accent">{rule.pinnedProductIds?.length} al frente</span>
               {/if}
             </div>
-            <span class="muted small">
-              {c.productIds.length} productos{c.productIds.length ? ` · ${nameOf(c.productIds[0]!)}…` : ''}
-            </span>
           </div>
-          <span class="row" style="gap:4px">
+          <div class="col-acts">
             <button type="button" class="btn ghost sm" onclick={() => start(c)}><Icon name="pencil" size={16} />Editar</button>
             <button type="button" class="btn ghost sm" aria-label={`Borrar ${c.title}`} onclick={() => (deleteTarget = c)}><Icon name="trash" size={16} /></button>
-          </span>
+          </div>
         </li>
       {:else}
-        <li class="muted">Todavía no tienes colecciones.</li>
+        <li class="card muted" style="padding:24px;text-align:center;grid-column:1/-1">Todavía no tienes colecciones.</li>
       {/each}
     </ul>
   {/if}

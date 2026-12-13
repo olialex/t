@@ -188,7 +188,7 @@ test('menú: fijas arriba, grupos sin vacíos, y toda pestaña aparece una sola 
   assert.deepEqual(staff.pinned.map((t) => t.id), ['pedidos', 'productos']);
   // Pestaña futura desconocida: va a «Cuenta»
   const future = groupTabs([...TABS, { id: 'sucursales' } as never]);
-  assert.ok(future.groups.find((g) => g.id === 'cuenta')!.items.some((t) => t.id === 'sucursales'));
+  assert.ok(future.groups.find((g) => g.id === 'cuenta')!.items.some((t) => (t.id as string) === 'sucursales'));
   assert.ok(PINNED.every((id) => !GROUPS.some((g) => (g.tabs as readonly string[]).includes(id))));
 });
 

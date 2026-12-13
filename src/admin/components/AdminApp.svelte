@@ -1,38 +1,38 @@
 <script lang="ts">
+  import { PACKAGES, packageOf } from '../../lib/service.ts';
   import { onMount } from 'svelte';
   import { applyHeld, booting, boot, config, connection, heldCount, logout, orders, repo, session, sync, tenant, unseenOrders } from '../state.ts';
   import {
     defaultTab,
     partitionMobileTabs,
-    partitionSidebarTabs,
-    PLAN_LABEL,
     visibleTabs,
     type TabId,
   } from '../../lib/plans.ts';
-  import { resolveEffectiveAdminTheme, toggleAdminTheme, type AdminThemeChoice } from '../theme.ts';
   import Icon from '../../components/Icon.svelte';
   import Login from './Login.svelte';
   import Dashboard from './Dashboard.svelte';
   import ProductsView from './ProductsView.svelte';
   import CollectionsView from './CollectionsView.svelte';
+  import CategoriesView from './CategoriesView.svelte';
   import TeamView from './TeamView.svelte';
   import OrdersView from './OrdersView.svelte';
   import InventoryView from './InventoryView.svelte';
   import AppearanceView from './AppearanceView.svelte';
   import AssistantView from './AssistantView.svelte';
   import SettingsView from './SettingsView.svelte';
-  import Locked from './Locked.svelte';
   import Notices from './Notices.svelte';
+  import ThemeToggle from './ThemeToggle.svelte';
+  import { initTheme } from '../theme.ts';
+  import { groupOf, groupTabs, toggleGroup } from '../../lib/nav-groups.ts';
   import SyncChip from './SyncChip.svelte';
   import { makeUrls, storeBase } from '../../lib/urls.ts';
 
   let hash = $state('');
-  let adminTheme = $state<AdminThemeChoice>('light');
 
   onMount(() => {
-    adminTheme = resolveEffectiveAdminTheme();
     const read = () => (hash = location.hash.replace(/^#\/?/, ''));
     read();
+    initTheme();
     addEventListener('hashchange', read);
     void boot();
     return () => removeEventListener('hashchange', read);
@@ -49,20 +49,11 @@
     return $session && $tenant ? defaultTab($session, $tenant.plan) : 'pedidos';
   });
   const current = $derived(tabs.find((t) => t.id === tab));
-  const locked = $derived(current && !current.access.allowed);
+  const nav = $derived(groupTabs(tabs));
 
-  const sidebarNav = $derived(partitionSidebarTabs(tabs));
-  let openGroup = $state<string | null>('catalogo');
-
-  // Cuando la ruta activa pertenece a un grupo secundario, ese grupo se expande y contrae el otro.
-  $effect(() => {
-    const owner = sidebarNav.groups.find((g) => g.tabs.some((t) => t.id === tab));
-    if (owner) openGroup = owner.id;
-  });
-
-  function toggleGroup(id: string) {
-    openGroup = openGroup === id ? null : id;
-  }
+  // Grupo abierto del menú: uno a la vez. Al ir a una pestaña, su grupo se abre solo.
+  let openGroup = $state<string | null>(null);
+  $effect(() => { const g = groupOf(tab); if (g) openGroup = g; });
 
   const mobileNav = $derived(partitionMobileTabs(tabs));
   const drawerTabActive = $derived(mobileNav.drawer.some((t) => t.id === tab));
@@ -83,10 +74,6 @@
   }
   $effect(() => { if (tab === 'pedidos') unseenOrders.set(0); });
 
-  function handleThemeToggle() {
-    adminTheme = toggleAdminTheme(adminTheme);
-  }
-
   const openOrders = $derived($orders.filter((o) => o.status === 'pending').length);
   // Enlace real a la tienda del comercio (/<cliente> en modo path).
   const storeUrl = $derived($config ? makeUrls(storeBase($config.slug)).home() : '/');
@@ -103,71 +90,41 @@
   <div class="shell">
     <nav class="side" aria-label="Panel">
       <div class="brand">
-        <span>{$config?.name ?? 'Mi tienda'}</span>
-        <span class="chip accent" style="width:fit-content">Plan {$tenant ? PLAN_LABEL[$tenant.plan] : ''}</span>
+        <span class="brand-ic" aria-hidden="true">{($config?.name ?? 'M').trim().charAt(0).toUpperCase() || 'M'}</span>
+        <span class="brand-tx"><span>{$config?.name ?? 'Mi tienda'}</span><span class="chip accent" style="width:fit-content">Plan {$tenant ? PACKAGES[packageOf($tenant.dbPlan ?? ($tenant.plan === 'premium' ? 'pro' : 'basic'))].label : ''}</span></span>
       </div>
+      {#snippet item(t: (typeof tabs)[number])}
+        <button type="button" class="nav-item" aria-current={t.id === tab ? 'page' : undefined} onclick={() => go(t.id)}>
+          <Icon name={t.icon} size={20} /><span>{t.label}</span>
+          {#if t.id === 'pedidos' && openOrders > 0}<span class="count chip warn">{openOrders}</span>{/if}
+        </button>
+      {/snippet}
 
       <div class="side-nav">
-        <div class="nav-primary">
-          {#each sidebarNav.primary as t (t.id)}
-            <button type="button" class="nav-item" aria-current={t.id === tab ? 'page' : undefined} onclick={() => go(t.id)}>
-              <Icon name={t.icon} size={20} /><span>{t.label}</span>
-              {#if !t.access.allowed}<span class="count chip" title="Plan Premium">★</span>{/if}
-              {#if t.id === 'pedidos' && openOrders > 0}<span class="count chip warn">{openOrders}</span>{/if}
-            </button>
-          {/each}
-        </div>
+      {#each nav.pinned as t (t.id)}{@render item(t)}{/each}
 
-        {#each sidebarNav.groups as g (g.id)}
-          {@const isOpen = openGroup === g.id}
-          {@const hasActive = g.tabs.some((t) => t.id === tab)}
-          <div class="nav-group" class:is-open={isOpen}>
-            <button
-              type="button"
-              class="nav-group-btn"
-              class:has-active={hasActive}
-              aria-expanded={isOpen}
-              onclick={() => toggleGroup(g.id)}
-            >
-              <Icon name={g.icon} size={18} />
-              <span>{g.label}</span>
-              <span class="nav-group-chevron" aria-hidden="true">
-                <Icon name="down" size={16} />
-              </span>
-            </button>
-
-            {#if isOpen}
-              <div class="nav-group-items">
-                {#each g.tabs as t (t.id)}
-                  <button
-                    type="button"
-                    class="nav-item nav-item--sub"
-                    aria-current={t.id === tab ? 'page' : undefined}
-                    onclick={() => go(t.id)}
-                  >
-                    <Icon name={t.icon} size={18} /><span>{t.label}</span>
-                    {#if !t.access.allowed}<span class="count chip" title="Plan Premium">★</span>{/if}
-                  </button>
-                {/each}
-              </div>
-            {/if}
+      {#each nav.groups as g (g.id)}
+        {@const open = openGroup === g.id}
+        {@const hasActive = g.items.some((t) => t.id === tab)}
+        <div class="nav-group" class:open>
+          <button type="button" class="nav-group-head" aria-expanded={open} aria-controls={`ng-${g.id}`} onclick={() => (openGroup = toggleGroup(openGroup, g.id))}>
+            <span>{g.label}</span>
+            {#if hasActive && !open}<span class="nav-dot" aria-label="Aquí estás"></span>{/if}
+            <span class="nav-chev" aria-hidden="true"></span>
+          </button>
+          <div class="nav-group-items" id={`ng-${g.id}`} hidden={!open}>
+            {#each g.items as t (t.id)}{@render item(t)}{/each}
           </div>
-        {/each}
+        </div>
+      {/each}
       </div>
-
       <div class="side-foot">
-        <button
-          type="button"
-          class="btn ghost sm theme-btn"
-          aria-pressed={adminTheme === 'dark'}
-          onclick={handleThemeToggle}
-        >
-          <Icon name={adminTheme === 'dark' ? 'sun' : 'moon'} size={16} />
-          <span>{adminTheme === 'dark' ? 'Tema claro' : 'Tema oscuro'}</span>
-        </button>
-        <a class="btn ghost sm" href={storeUrl} target="_blank" rel="noopener">Ver tienda</a>
-        <span class="small muted side-email">{$session.email}</span>
-        <button type="button" class="btn ghost sm" onclick={logout}>Salir</button>
+        <ThemeToggle />
+        <div class="side-foot-row">
+          <a class="btn ghost sm" href={storeUrl} target="_blank" rel="noopener">Ver tienda</a>
+          <button type="button" class="btn ghost sm" onclick={logout}>Salir</button>
+        </div>
+        <span class="small muted" title={$session.email}>{$session.email}</span>
       </div>
     </nav>
 
@@ -183,18 +140,17 @@
           <summary>Herramientas de la demo</summary>
           <div class="row" style="margin-top:10px">
             <button type="button" class="btn ghost sm" onclick={() => $repo?.demo?.simulateOrder()}>Simular pedido nuevo</button>
-            <button type="button" class="btn ghost sm" onclick={async () => { await $repo?.demo?.setPlan($tenant?.plan === 'basic' ? 'premium' : 'basic'); location.reload(); }}>Cambiar a plan {$tenant?.plan === 'basic' ? 'Premium' : 'Básico'}</button>
+            <button type="button" class="btn ghost sm" onclick={async () => { await $repo?.demo?.setPlan($tenant?.plan === 'basic' ? 'premium' : 'basic'); location.reload(); }}>Cambiar a plan {$tenant?.plan === 'basic' ? 'Pro' : 'Esencial'}</button>
             <button type="button" class="btn ghost sm" onclick={async () => { await $repo?.demo?.reset(); location.reload(); }}>Reiniciar datos</button>
           </div>
         </details>
       {/if}
 
-      {#if tab === 'asistente'}<AssistantView lockedStoreAssistant={!!locked} />
-      {:else if locked}
-        <Locked feature={current?.label ?? ''} />
+      {#if tab === 'asistente'}<AssistantView />
       {:else if tab === 'dashboard'}<Dashboard {go} />
       {:else if tab === 'productos'}<ProductsView />
       {:else if tab === 'inventario'}<InventoryView />
+      {:else if tab === 'categorias'}<CategoriesView />
       {:else if tab === 'colecciones'}<CollectionsView />
       {:else if tab === 'equipo'}<TeamView />
       {:else if tab === 'pedidos'}<OrdersView />
@@ -217,7 +173,6 @@
         >
           <Icon name={t.icon} size={20} />
           <span>{t.label}</span>
-          {#if !t.access.allowed}<span class="m-badge chip" title="Plan Premium">★</span>{/if}
           {#if t.id === 'pedidos' && openOrders > 0}<span class="m-badge chip warn">{openOrders}</span>{/if}
         </button>
       {/each}
@@ -249,7 +204,7 @@
       <div class="m-drawer-head">
         <div class="m-drawer-brand">
           <strong id="m-drawer-title">{$config?.name ?? 'Mi tienda'}</strong>
-          <span class="chip accent" style="width:fit-content">Plan {$tenant ? PLAN_LABEL[$tenant.plan] : ''}</span>
+          <span class="chip accent" style="width:fit-content">Plan {$tenant ? PACKAGES[packageOf($tenant.dbPlan ?? ($tenant.plan === 'premium' ? 'pro' : 'basic'))].label : ''}</span>
         </div>
         <button type="button" class="btn ghost sm icon" aria-label="Cerrar menú" onclick={() => (drawerOpen = false)}>
           <Icon name="close" size={18} />
@@ -268,7 +223,6 @@
               >
                 <Icon name={t.icon} size={20} />
                 <span>{t.label}</span>
-                {#if !t.access.allowed}<span class="chip" style="margin-left:auto" title="Plan Premium">★ Premium</span>{/if}
                 {#if t.id === 'pedidos' && openOrders > 0}<span class="chip warn" style="margin-left:auto">{openOrders}</span>{/if}
               </button>
             {/each}
@@ -276,15 +230,7 @@
         {/if}
 
         <div class="m-drawer-foot">
-          <button
-            type="button"
-            class="btn ghost m-drawer-store theme-btn"
-            aria-pressed={adminTheme === 'dark'}
-            onclick={handleThemeToggle}
-          >
-            <Icon name={adminTheme === 'dark' ? 'sun' : 'moon'} size={17} />
-            <span>{adminTheme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}</span>
-          </button>
+          <ThemeToggle />
           <a class="btn m-drawer-store" href={storeUrl} target="_blank" rel="noopener">
             <Icon name="web" size={17} />
             Ver tienda

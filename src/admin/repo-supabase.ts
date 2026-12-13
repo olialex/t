@@ -190,9 +190,9 @@ export function createSupabaseRepo(opts: Options): AdminRepo {
 
     async getTenant() {
       if (tenant) return tenant;
-      const { data, error } = await sb.from('tenants').select('id, slug, name, plan').eq('slug', opts.tenantSlug).single();
+      const { data, error } = await sb.from('tenants').select('id, slug, name, plan, ai_plan').eq('slug', opts.tenantSlug).single();
       if (error || !data) throw new RepoError('No se encontró el comercio.', 'not_found');
-      tenant = { id: data.id, slug: data.slug, plan: panelPlan(data.plan), name: data.name, dbPlan: data.plan };
+      tenant = { id: data.id, slug: data.slug, plan: panelPlan(data.plan), name: data.name, dbPlan: data.plan, aiPlan: data.ai_plan === 'basic' || data.ai_plan === 'pro' ? data.ai_plan : 'off' };
       return tenant;
     },
     async getConfig() {

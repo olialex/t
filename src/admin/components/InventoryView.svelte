@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Tip from './Tip.svelte';
   /**
    * Inventario preventivo: qué se va a acabar antes de que el cliente lo note.
    * Los cálculos están en lib/inventory.ts (con tests); aquí solo se dibuja.
@@ -93,8 +94,7 @@
 
 <div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px">
   <div>
-    <h1 style="margin:0">Inventario</h1>
-    <p class="muted small" style="margin:4px 0 0">Ventas de los últimos {report.windowDays} días. Lo disponible = stock − pedidos abiertos por entregar.</p>
+    <p class="muted small" style="margin:0">Ventas de los últimos {report.windowDays} días <Tip text="Disponible = stock − pedidos abiertos por entregar." label="Ayuda: disponible" /></p>
   </div>
   <div class="pill-tabs" role="group" aria-label="Vista">
     <button type="button" class="pill" aria-pressed={view === 'tabla'} onclick={() => (view = 'tabla')}>Semáforo</button>
@@ -234,7 +234,7 @@
     {#if todays.length === 0}
       <p class="muted">No hay productos con control de stock para contar.</p>
     {:else}
-      <p class="muted small">Cuenta físicamente estos {todays.length} productos y escribe lo que hay. El sistema no te muestra su cantidad hasta que la escribes, para que el conteo sea honesto. Mañana tocan otros.</p>
+      <p class="muted small">Cuenta estos {todays.length} productos y escribe lo que hay. <Tip text="No mostramos la cantidad del sistema hasta que la escribes, para que el conteo sea honesto. Mañana tocan otros." label="Ayuda: conteo" /></p>
       <ul style="list-style:none;margin:0;padding:0">
         {#each todays as r (r.id)}
           {@const n = countOf(r.id)}

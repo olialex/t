@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Tip from './Tip.svelte';
   import { deepClone } from '../../lib/clone.ts';
   import { onMount, tick, untrack } from 'svelte';
   import type { SectionKey, StoreConfig } from '../../types.ts';
@@ -13,6 +14,7 @@
   import Icon from '../../components/Icon.svelte';
   import ImageUploader from './ImageUploader.svelte';
   import SectionSettings from './SectionSettings.svelte';
+  import SocialsEditor from './SocialsEditor.svelte';
   import SaveBar from './SaveBar.svelte';
   import { makeUrls, storeBase } from '../../lib/urls.ts';
   import { stableJson } from '../../lib/sync/held.ts';
@@ -21,6 +23,17 @@
   let draft = $state<StoreConfig>(clone($config!));
   let busy = $state(false);
   let device = $state<'desktop' | 'mobile'>('desktop');
+  // Vista amplia: la vista previa ocupa todo el ancho y los ajustes pasan a un panel flotante (que se puede ocultar).
+  let wide = $state(false);
+  let panelOpen = $state(true);
+  // La tienda se dibuja a su ancho real (1280 px en escritorio, 390 en móvil) y se reduce para caber: así «Escritorio» se ve como escritorio.
+  let boxW = $state(0);
+  const virtualW = $derived(device === 'mobile' ? 390 : 1280);
+  const scale = $derived(boxW > 0 ? Math.min(1, boxW / virtualW) : 1);
+  let vh = $state(800);
+  // Alto visible de la vista previa: casi toda la pantalla; dentro del iframe se compensa la reducción.
+  const boxH = $derived(Math.max(380, Math.min(vh - 190, 900)));
+  const frameH = $derived(Math.round(boxH / scale));
   let frame: HTMLIFrameElement | undefined = $state();
   let ready = $state(false);
   // La tienda del comercio, en modo vista previa (/<cliente>?preview=1)
@@ -125,7 +138,9 @@
   }
 </script>
 
-<div class="studio">
+<svelte:window bind:innerHeight={vh} />
+
+<div class="studio" class:wide class:panel-hidden={wide && !panelOpen}>
   <div class="editor" bind:this={editorEl}>
     {#if editing}
       <SectionSettings
@@ -137,18 +152,12 @@
         onheroslide={(index) => frame?.contentWindow?.postMessage({ source: PREVIEW_SOURCE, type: 'hero-slide', index }, location.origin)}
       />
     {:else}
-    {#if !premium}
-      <div class="locked-note" role="note">
-        <span aria-hidden="true">★</span>
-        <span>Tu plan <b>Básico</b> incluye marca, portada, banner y mostrar u ocultar secciones. Lo que sale con ★ es del plan <b>Premium</b>: se ve pero no se puede cambiar. Pide el cambio de plan al administrador de la plataforma.</span>
-      </div>
-    {/if}
 
     <details class="acc" open>
       <summary>Marca</summary>
       <div class="acc-body">
         <div class="field"><label for="b-name">Nombre de la tienda</label><input id="b-name" type="text" bind:value={draft.name} /></div>
-        <div class="field"><label for="b-tag">Frase corta <span class="muted">(opcional)</span></label><input id="b-tag" type="text" bind:value={draft.tagline} /></div>
+        <div class="field"><span class="label-row"><label for="b-tag">Frase corta</label><Tip text="Opcional. Aparece bajo el nombre de tu tienda." label="Ayuda: frase corta" /></span><input id="b-tag" type="text" bind:value={draft.tagline} /></div>
         <div class="field"><span class="label">Logo</span>
           <ImageUploader kind="brand" max={1} altBase={draft.name} bind:images={() => (draft.logo ? [draft.logo] : []), (v) => (draft.logo = v[v.length - 1])} />
         </div>
@@ -160,13 +169,14 @@
               {#each SWATCHES as c}<button type="button" class="swatch" style:background={c} aria-label={`Usar color ${c}`} aria-pressed={draft.theme.accent.toLowerCase() === c.toLowerCase()} onclick={() => (draft.theme.accent = c)}></button>{/each}
             </div>
           </div>
-          {#if adjusted}<span class="hint">Para que el texto se lea bien, en la tienda se usará un tono un poco más oscuro ({accessible}).</span>{/if}
+          {#if adjusted}<span class="hint">En la tienda se usará un tono un poco más oscuro ({accessible}) para que se lea bien.</span>{/if}
         </div>
       </div>
     </details>
 
+    {#if premium}
     <details class="acc">
-      <summary><span>Diseño general</span>{#if !premium}<span class="chip accent">★ Premium</span>{/if}</summary>
+      <summary><span>Diseño general</span></summary>
       <div class="acc-body">
         <fieldset disabled={!premium} style="border:0;padding:0;margin:0;min-width:0">
           <div class="field">
@@ -327,19 +337,24 @@
         </fieldset>
       </div>
     </details>
+    {/if}
 
     <details class="acc" open>
       <summary><span>Secciones de la página</span></summary>
       <div class="acc-body">
-        <p class="small muted" style="margin:0 0 8px">Pulsa el engranaje <span aria-hidden="true">⚙</span> de una sección para personalizarla. Lo que ocultes desaparece de la tienda y de esta lista de ajustes.</p>
+        <p class="small muted" style="margin:0 0 8px">Toca ⚙ para editar una sección. <Tip text="Lo que ocultes desaparece de la tienda y de esta lista de ajustes." label="Ayuda: secciones" /></p>
         <ol class="list" aria-label="Secciones visibles, en el orden de la página">
           {#each draft.sections as key, i (key)}
             <li>
               <span>{SECTION_LABEL[key]}</span>
               <span class="row" style="gap:4px">
+                {#if premium || ['hero', 'banner', 'collections', 'categories'].includes(key)}
                 <button type="button" class="btn ghost sm icon" aria-label={`Configurar ${SECTION_LABEL[key]}`} title="Configurar" onclick={() => openSection(key)}><Icon name="gear" size={18} /></button>
-                <button type="button" class="btn ghost sm icon" aria-label={`Subir ${SECTION_LABEL[key]}`} title={premium ? 'Subir' : 'Cambiar el orden es del plan Premium'} disabled={!premium || i === 0} onclick={() => move(key, -1)}>↑</button>
-                <button type="button" class="btn ghost sm icon" aria-label={`Bajar ${SECTION_LABEL[key]}`} title={premium ? 'Bajar' : 'Cambiar el orden es del plan Premium'} disabled={!premium || i === draft.sections.length - 1} onclick={() => move(key, 1)}>↓</button>
+                {/if}
+                {#if premium}
+                <button type="button" class="btn ghost sm icon" aria-label={`Subir ${SECTION_LABEL[key]}`} title="Subir" disabled={i === 0} onclick={() => move(key, -1)}>↑</button>
+                <button type="button" class="btn ghost sm icon" aria-label={`Bajar ${SECTION_LABEL[key]}`} title="Bajar" disabled={i === draft.sections.length - 1} onclick={() => move(key, 1)}>↓</button>
+                {/if}
                 <button type="button" class="btn ghost sm" onclick={() => toggleSection(key)}>Ocultar</button>
               </span>
             </li>
@@ -347,33 +362,49 @@
         </ol>
         {#if draft.sections.length === 0}<p class="small muted">No hay secciones visibles: la página de inicio quedará vacía.</p>{/if}
         {#if hidden.length}
-          <p class="small muted" style="margin:10px 0 4px">Ocultas (pulsa para mostrarlas):</p>
+          <p class="small muted" style="margin:10px 0 4px">Ocultas:</p>
           <div class="row" style="flex-wrap:wrap">{#each hidden as key}<button type="button" class="btn ghost sm" onclick={() => toggleSection(key)}>+ {SECTION_LABEL[key]}</button>{/each}</div>
         {/if}
       </div>
     </details>
 
+    {#if premium}
     <details class="acc">
-      <summary><span>Pie de página</span>{#if !premium}<span class="chip accent">★ Premium</span>{/if}</summary>
+      <summary><span>Pie de página</span></summary>
       <div class="acc-body">
         <fieldset disabled={!premium} style="border:0;padding:0;margin:0;min-width:0">
           <div class="field"><label for="f-text">Texto del pie de página</label><input id="f-text" type="text" bind:value={draft.footer.text} /></div>
+          <h3 style="margin:14px 0 6px">Redes sociales del pie</h3>
+          <label class="switch"><input type="checkbox" checked={draft.footer.sameAsAbout !== false} onchange={(e) => (draft.footer.sameAsAbout = e.currentTarget.checked)} />Usar las mismas redes de «Sobre nosotros»</label> <Tip text="Si las dejas iguales, lo que cambies aquí también cambia en «Sobre nosotros»." label="Ayuda: redes del pie" />
+          {#if draft.footer.sameAsAbout !== false}
+                        <SocialsEditor socials={draft.about.socials ?? []} idBase="ft-about" onchange={(v) => (draft.about.socials = v)} />
+          {:else}
+                        <SocialsEditor socials={draft.footer.socials ?? []} idBase="ft-own" onchange={(v) => (draft.footer.socials = v)} />
+          {/if}
         </fieldset>
       </div>
     </details>
+    {/if}
     {/if}
   </div>
 
   <aside class="preview" aria-label="Vista previa de la tienda">
     <div class="row between" style="margin-bottom:8px">
       <h2>Vista previa en vivo</h2>
+      <div class="row" style="gap:8px">
+      <button type="button" class="btn ghost sm hide-narrow" aria-pressed={wide} onclick={() => { wide = !wide; panelOpen = true; }}>{wide ? 'Vista dividida' : 'Vista amplia'}</button>
+      {#if wide}<button type="button" class="btn ghost sm hide-narrow" aria-pressed={panelOpen} onclick={() => (panelOpen = !panelOpen)}>{panelOpen ? 'Ocultar ajustes' : 'Mostrar ajustes'}</button>{/if}
       <div class="pill-tabs" role="group" aria-label="Dispositivo">
         <button type="button" class="pill" aria-pressed={device === 'desktop'} onclick={() => (device = 'desktop')}>Escritorio</button>
         <button type="button" class="pill" aria-pressed={device === 'mobile'} onclick={() => (device = 'mobile')}>Móvil</button>
       </div>
+      </div>
     </div>
-    <div class="frame-wrap" class:mobile={device === 'mobile'}>
-      <iframe bind:this={frame} class="frame" title="Vista previa de tu tienda" src={previewSrc} onload={() => post()}></iframe>
+    <div class="frame-wrap" class:mobile={device === 'mobile'} bind:clientWidth={boxW}>
+      <div class="frame-box" style={`width:${virtualW * scale}px;height:${boxH}px`}>
+        <iframe bind:this={frame} class="frame" title="Vista previa de tu tienda" src={previewSrc} onload={() => post()}
+          style={`width:${virtualW}px;height:${frameH}px;transform:scale(${scale})`}></iframe>
+      </div>
     </div>
     <p class="small muted">Los cambios se ven aquí al instante. Se publican en tu tienda cuando pulsas “Publicar”.</p>
   </aside>

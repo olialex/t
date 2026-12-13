@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Tip from './Tip.svelte';
   /**
    * Opciones del producto (talla, color, sabor…).
    * Dos tipos: «Texto» (botones con palabras) y «Colores» (muestras de color clicables con selector).
@@ -129,5 +130,5 @@
       <button type="button" class="btn ghost sm" onclick={addOptionColor}>+ Añadir colores</button>
     </div>
   {/if}
-  <p class="hint" style="margin:10px 0 0">Si el producto no tiene opciones, no hace falta nada aquí. Los colores se muestran como muestras redondas en la tienda.</p>
+  <p class="small muted" style="margin:8px 0 0">Opcional. <Tip text="Si el producto no tiene opciones, no hace falta nada aquí. Los colores se muestran como muestras redondas en la tienda." label="Ayuda: opciones" /></p>
 </div>

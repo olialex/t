@@ -11,6 +11,7 @@
     MAX_PHOTOS, dedupeAddedImages, dedupeFiles, fileSignature, hasCurrentContext, mergeIntoDraft,
     type CurrentProductContext, type DraftPatch, type PhotoInput,
   } from '../../lib/ai/product-photo.ts';
+  import { fileDigest, isDigestInUse, rememberDigest } from '../../lib/image-registry.ts';
   import { categories, notify, repo } from '../state.ts';
   import type { Img } from '../../types.ts';
 
@@ -75,18 +76,6 @@
   onDestroy(() => {
     previews.forEach((u) => URL.revokeObjectURL(u));
   });
-
-  async function fileDigest(file: File): Promise<string> {
-    try {
-      if (typeof crypto !== 'undefined' && crypto.subtle) {
-        const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-        return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
-      }
-    } catch {
-      /* fallback sin crypto.subtle */
-    }
-    return fileSignature(file);
-  }
 
   async function pick(list: FileList | File[] | null) {
     if (!list) return;
@@ -251,8 +240,14 @@
         step = 'Guardando fotos optimizadas…';
         const added: Img[] = [];
         let n = images.length + 1;
-        for (const f of filesToUpload.slice(0, room)) {
-          added.push(await upload(f, alt, n++, alt));
+        for (const f of filesToUpload) {
+          if (added.length >= room) break;
+          const digest = await fileDigest(f);
+          // Misma foto que ya está en el producto (subida antes por «Añadir fotos» o por esta IA): no se sube otra vez.
+          if (isDigestInUse(digest, [...images, ...added])) continue;
+          const img = await upload(f, alt, n++, alt);
+          rememberDigest(img.src, digest);
+          added.push(img);
         }
         const uniqueAdded = dedupeAddedImages(images, added);
         if (uniqueAdded.length) images = images.length ? [...images, ...uniqueAdded] : uniqueAdded;
@@ -452,9 +447,11 @@
           {#each summary.warnings as w}
             <p class="small muted pa-result-warn">{w}</p>
           {/each}
-          <p class="small muted pa-result-quota">
-            Cupo restante del mes: {summary.left.scans} análisis.
-          </p>
+          {#if summary.left.scans < 100000}
+            <p class="small muted pa-result-quota">
+              Cupo restante del mes: {summary.left.scans} análisis.
+            </p>
+          {/if}
         </div>
       {/if}
     </div>

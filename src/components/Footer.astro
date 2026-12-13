@@ -1,12 +1,17 @@
 ---
 import type { StoreConfig } from '../types.ts';
 import { makeUrls, storeBase } from '../lib/urls.ts';
+import { footerSocials } from '../lib/socials.ts';
+import SocialIcons from './SocialIcons.astro';
 
 interface Props {
   config: StoreConfig;
   whatsappUrl: string;
+  /** Biblioteca SVG (slug → svg) para los iconos `lib:`. */
+  icons?: Record<string, string>;
 }
-const { config, whatsappUrl } = Astro.props;
+const { config, whatsappUrl, icons } = Astro.props;
+const socials = footerSocials(config);
 const year = new Date().getFullYear();
 const urls = makeUrls(storeBase(config.slug));
 ---
@@ -17,6 +22,7 @@ const urls = makeUrls(storeBase(config.slug));
       <p class="brand-name">{config.name}</p>
       {config.tagline && <p class="muted">{config.tagline}</p>}
       <p class="muted">{config.footer.text}</p>
+      {socials.length > 0 && <SocialIcons socials={socials} icons={icons} label="Síguenos" />}
     </div>
     <nav aria-label="Enlaces del pie">
       <h2 class="footer-title">Tienda</h2>
@@ -28,11 +34,6 @@ const urls = makeUrls(storeBase(config.slug));
       <h2 class="footer-title">Contacto</h2>
       <ul class="footer-list">
         <li><a href={whatsappUrl} target="_blank" rel="noopener">WhatsApp</a></li>
-        {
-          config.footer.socials.map((s) => (
-            <li><a href={s.href} target="_blank" rel="noopener noreferrer">{s.label}</a></li>
-          ))
-        }
       </ul>
     </div>
   </div>

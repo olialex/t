@@ -6,8 +6,8 @@ import type { StoreConfig } from '../types.ts';
 /**
  * PLANES Y PERMISOS
  * Una sola tabla decide qué puede hacer cada rol en cada plan.
- *   - Básico: branding (logo, nombre, hero, banner, color de acento), productos, pedidos y ajustes.
- *   - Premium: todo lo del básico + personalización detallada + asistente de IA.
+ *   - Esencial (basic): branding (logo, nombre, hero, banner, color de acento), productos, pedidos y ajustes.
+ *   - Pro/Max (premium): todo lo del Esencial + personalización detallada + asistente de IA.
  * El superadmin (tú) puede todo, sin importar el plan.
  *
  * ⚠️ Esto controla la interfaz. La seguridad real debe estar también en la base de datos
@@ -38,7 +38,7 @@ export const RULES: Record<Feature, Rule> = {
   assistant: { plans: ['premium'], roles: OWNER },
 };
 
-export const PLAN_LABEL: Record<Plan, string> = { basic: 'Básico', premium: 'Premium' };
+export const PLAN_LABEL: Record<Plan, string> = { basic: 'Esencial', premium: 'Pro' };
 
 export const PLAN_FEATURES: Record<Plan, string[]> = {
   basic: [
@@ -49,7 +49,7 @@ export const PLAN_FEATURES: Record<Plan, string[]> = {
     'Novedades y Ofertas automáticas en el inicio (se pueden ocultar)',
   ],
   premium: [
-    'Todo lo del plan básico',
+    'Todo lo del plan Esencial',
     'Personalización detallada (modo claro/oscuro, fondos, colores, 2 fuentes por página y 2 diseños de cards)',
     'Elegir qué colecciones mostrar en el inicio según la temporada',
     'Asistente de IA para tus clientes',
@@ -74,28 +74,27 @@ export function can(session: Pick<Session, 'role'>, plan: Plan, feature: Feature
 
 // ---------- Pestañas del panel ----------
 
-export type TabId = 'dashboard' | 'productos' | 'inventario' | 'pedidos' | 'colecciones' | 'apariencia' | 'ajustes' | 'asistente' | 'equipo';
+export type TabId = 'dashboard' | 'productos' | 'inventario' | 'pedidos' | 'colecciones' | 'categorias' | 'apariencia' | 'ajustes' | 'asistente' | 'equipo';
 
 export const TABS: { id: TabId; label: string; icon: string; feature: Feature }[] = [
-  { id: 'dashboard', label: 'Resumen', icon: 'grid', feature: 'dashboard' },
+  { id: 'dashboard', label: 'Resumen', icon: 'chart', feature: 'dashboard' },
   { id: 'productos', label: 'Productos', icon: 'tag', feature: 'products' },
-  { id: 'inventario', label: 'Inventario', icon: 'grid', feature: 'inventory' },
+  { id: 'inventario', label: 'Inventario', icon: 'box', feature: 'inventory' },
+  { id: 'categorias', label: 'Categorías', icon: 'folder', feature: 'catalog_edit' },
   { id: 'colecciones', label: 'Colecciones', icon: 'tag', feature: 'catalog_edit' },
   { id: 'pedidos', label: 'Pedidos', icon: 'bag', feature: 'orders' },
   { id: 'apariencia', label: 'Apariencia', icon: 'sparkles', feature: 'branding' },
   { id: 'asistente', label: 'Asistente', icon: 'chat', feature: 'assistant' },
-  { id: 'equipo', label: 'Equipo', icon: 'check', feature: 'team' },
-  { id: 'ajustes', label: 'Ajustes', icon: 'pencil', feature: 'settings' },
+  { id: 'equipo', label: 'Equipo', icon: 'users', feature: 'team' },
+  { id: 'ajustes', label: 'Ajustes', icon: 'gear', feature: 'settings' },
 ];
 
 /**
- * Pestañas que se muestran. Una pestaña bloqueada por PLAN sigue visible (con candado) para invitar
- * a mejorar; una bloqueada por ROL no aparece (el empleado no necesita ver lo que no puede usar).
+ * Pestañas que se muestran: SOLO las que el rol y el plan permiten. Lo que no está incluido no aparece
+ * (sin candados ni avisos), así el panel no se llena de cosas que la persona no puede usar.
  */
 export function visibleTabs(session: Pick<Session, 'role'>, plan: Plan) {
-  return TABS.map((tab) => ({ ...tab, access: access(session, plan, tab.feature) })).filter(
-    (tab) => tab.access.allowed || tab.access.reason === 'plan',
-  );
+  return TABS.map((tab) => ({ ...tab, access: access(session, plan, tab.feature) })).filter((tab) => tab.access.allowed);
 }
 
 export function defaultTab(session: Pick<Session, 'role'>, plan: Plan): TabId {

@@ -35,7 +35,8 @@ test('plans: básico y premium según rol', () => {
 
 test('plans: pestañas visibles', () => {
   const basic = visibleTabs({ role: 'owner' }, 'basic').map((t) => t.id);
-  assert.ok(basic.includes('asistente'), 'bloqueada por plan sigue visible (con candado)');
+  assert.ok(!basic.includes('asistente'), 'lo que el plan no incluye no se muestra');
+  assert.ok(visibleTabs({ role: 'owner' }, 'premium').some((t) => t.id === 'asistente'));
   const staff = visibleTabs({ role: 'staff' }, 'premium').map((t) => t.id);
   assert.deepEqual(staff, ['productos', 'inventario', 'pedidos']);
   assert.ok(visibleTabs({ role: 'owner' }, 'basic').some((t) => t.id === 'inventario' && t.access.allowed), 'inventario está en todos los planes');
@@ -47,7 +48,7 @@ test('plans: partitionMobileTabs limita barra inferior a 4 y pasa el resto al dr
   const ownerTabs = visibleTabs({ role: 'owner' }, 'premium');
   const splitOwner = partitionMobileTabs(ownerTabs);
   assert.deepEqual(splitOwner.primary.map((t) => t.id), ['dashboard', 'productos', 'pedidos', 'asistente']);
-  assert.deepEqual(splitOwner.drawer.map((t) => t.id), ['inventario', 'colecciones', 'apariencia', 'equipo', 'ajustes']);
+  assert.deepEqual(splitOwner.drawer.map((t) => t.id), ['inventario', 'categorias', 'colecciones', 'apariencia', 'equipo', 'ajustes']);
   assert.equal(splitOwner.primary.length + splitOwner.drawer.length, ownerTabs.length);
 
   const staffTabs = visibleTabs({ role: 'staff' }, 'basic');

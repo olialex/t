@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
+  import { revealArrows } from '../lib/reveal-arrows.ts';
   import type { Img } from '../types.ts';
   import { createCarouselController } from '../lib/slider.ts';
 
@@ -28,9 +29,10 @@
   });
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
   class="about-carousel"
+  use:revealArrows
   role="group"
   aria-roledescription="carrusel"
   aria-label="Galería de fotos"
